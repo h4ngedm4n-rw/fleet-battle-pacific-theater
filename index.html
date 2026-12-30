@@ -1,0 +1,4834 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Fleet Battle: Pacific Theater — Leyte Gulf 1944</title>
+  <meta name="description" content="A mobile-first simultaneous-turn tactical fleet battle game set during the Battle of Leyte Gulf (October 1944), featuring authentic WWII USN and IJN warships, top-down naval artwork, and simultaneous clash animations." />
+  <meta property="og:title" content="Fleet Battle: Pacific Theater" />
+  <meta property="og:description" content="Simultaneous-turn tactical fleet battle set during the Battle of Leyte Gulf, October 1944." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      /* WWII Gunmetal Outer Chrome */
+      --gunmetal-deep: #181b1f;
+      --gunmetal-mid: #252a30;
+      --gunmetal-panel: #2d333a;
+      --gunmetal-elevated: #363d46;
+      --gunmetal-border: rgba(182, 194, 206, 0.22);
+      --gunmetal-border-strong: rgba(204, 214, 224, 0.34);
+
+      /* Gameplay Grid Tokens — preserved deep Pacific CIC ocean look */
+      --ocean-deep: #06131e;
+      --ocean-mid: #0a1f30;
+      --ocean-panel: #0d2538;
+      --ocean-cell: rgba(12, 34, 52, 0.82);
+      --ocean-cell-alt: rgba(16, 42, 63, 0.78);
+      --grid-line: rgba(78, 173, 204, 0.22);
+      --grid-strong: rgba(78, 173, 204, 0.42);
+      --radar-cyan: #4fd5e4;
+      --radar-cyan-dim: rgba(79, 213, 228, 0.16);
+      --amber: #f3ad3d;
+      --amber-bright: #ffd16e;
+      --amber-dim: rgba(243, 173, 61, 0.18);
+      --brass: #c49b50;
+      --danger: #e24c41;
+      --danger-dim: rgba(226, 76, 65, 0.22);
+      --hit-glow: #ff6a45;
+      --text-primary: #edf1f4;
+      --text-secondary: #aeb8c2;
+      --text-muted: #7f8b96;
+      --panel-border: var(--gunmetal-border);
+      --font-display: "DIN Condensed", "Barlow Condensed", "Oswald", "Arial Narrow", "Impact", sans-serif;
+      --font-body: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "IBM Plex Mono", "Menlo", "Consolas", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background:
+        radial-gradient(ellipse 130% 75% at 50% 0%, #3d444d 0%, #262b31 48%, #16191d 100%);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+
+    /* Subtle brushed WWII gunmetal steel grain */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.016) 0px,
+          rgba(255, 255, 255, 0.016) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0%, transparent 18%, transparent 82%, rgba(0, 0, 0, 0.18) 100%);
+      z-index: 0;
+    }
+
+    /* Screen shake target — locked to viewport so mobile never scrolls */
+    #appShell {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      transition: transform 60ms linear;
+    }
+
+    /* Full-viewport simultaneous clash FX canvas */
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* Top Navigation Bar (Compact 1-row gunmetal bar) */
+    .topbar {
+      position: relative;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 40px;
+      padding: 0 max(8px, env(safe-area-inset-left, 0px)) 0 max(10px, env(safe-area-inset-right, 0px));
+      padding-top: env(safe-area-inset-top, 0px);
+      background: linear-gradient(180deg, rgba(46, 52, 59, 0.96) 0%, rgba(30, 34, 39, 0.96) 100%);
+      border-bottom: 1px solid var(--gunmetal-border-strong);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-family: var(--font-display);
+      font-size: 1.16rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
+    .brand span {
+      color: var(--amber);
+    }
+
+    .topbar-meta {
+      display: none;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      letter-spacing: 0.04em;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 30px;
+      height: 28px;
+      padding: 0 7px;
+      border: 1px solid var(--gunmetal-border-strong);
+      background: linear-gradient(180deg, rgba(64, 71, 80, 0.9) 0%, rgba(44, 49, 56, 0.92) 100%);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.03em;
+      border-radius: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .icon-btn:hover {
+      background: linear-gradient(180deg, rgba(78, 86, 97, 0.96) 0%, rgba(54, 60, 68, 0.96) 100%);
+      border-color: var(--amber);
+    }
+
+    .icon-btn:focus-visible,
+    .btn:focus-visible,
+    .ship-badge:focus-visible,
+    .cell:focus-visible {
+      outline: 2px solid var(--amber-bright);
+      outline-offset: 1px;
+    }
+
+    .icon-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Main Workspace — flex-locked to remaining viewport height */
+    .main-wrap {
+      width: 100%;
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 4px max(6px, env(safe-area-inset-right, 0px)) 4px max(6px, env(safe-area-inset-left, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Quiet phase briefing line */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 8px;
+      border-bottom: 1px solid var(--gunmetal-border);
+      background: rgba(26, 30, 35, 0.78);
+      font-size: 0.72rem;
+      line-height: 1.2;
+      flex-shrink: 0;
+      border-radius: 3px;
+    }
+
+    .status-text {
+      color: var(--text-primary);
+      font-weight: 500;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-text strong {
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    .status-turn {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--radar-cyan);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Two-board arena: stacked vertically in portrait, side-by-side in landscape */
+    .arena {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      flex: 1 1 0;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .board-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 5px 6px;
+      background: linear-gradient(180deg, rgba(50, 56, 64, 0.9) 0%, rgba(36, 41, 47, 0.92) 100%);
+      border: 1px solid var(--gunmetal-border-strong);
+      border-radius: 4px;
+      position: relative;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 18px rgba(0, 0, 0, 0.34);
+      flex: 1 1 0;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .board-panel.enemy-panel {
+      order: 1;
+    }
+
+    .board-panel.usn-panel {
+      order: 2;
+    }
+
+    .board-panel.panel-salvo-active {
+      border-color: rgba(243, 173, 61, 0.72);
+      box-shadow: inset 0 0 22px rgba(243, 173, 61, 0.1);
+    }
+
+    .board-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .board-title {
+      font-family: var(--font-display);
+      font-size: 0.94rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-primary);
+      line-height: 1.05;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .board-title.ijn {
+      color: #f49b90;
+    }
+
+    .board-title.usn {
+      color: var(--radar-cyan);
+    }
+
+    .board-sub {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Compact WWII Naval Ship Status Roster */
+    .roster {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .ship-badge {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 3px 4px;
+      border: 1px solid rgba(182, 194, 206, 0.2);
+      background: rgba(24, 28, 33, 0.88);
+      border-radius: 3px;
+      color: var(--text-primary);
+      text-align: left;
+      font-family: inherit;
+      min-width: 0;
+      transition: border-color 140ms ease, background 140ms ease, opacity 140ms ease;
+    }
+
+    button.ship-badge {
+      cursor: pointer;
+    }
+
+    button.ship-badge:hover:not(:disabled) {
+      border-color: var(--amber);
+      background: rgba(24, 52, 74, 0.9);
+    }
+
+    button.ship-badge:disabled {
+      cursor: default;
+    }
+
+    .ship-badge.selected {
+      border-color: var(--amber-bright);
+      background: rgba(243, 173, 61, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(243, 173, 61, 0.35);
+    }
+
+    .ship-badge.revealed {
+      border-color: rgba(243, 173, 61, 0.55);
+    }
+
+    .ship-badge.sunk {
+      opacity: 0.42;
+      border-color: rgba(226, 76, 65, 0.35);
+      background: rgba(34, 14, 16, 0.5);
+    }
+
+    .ship-badge-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .ship-short {
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1;
+    }
+
+    .ship-hp {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--radar-cyan);
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
+    .ship-badge.ijn-badge .ship-hp {
+      color: #f08a7e;
+    }
+
+    .ship-badge.selected .ship-hp {
+      color: var(--amber-bright);
+    }
+
+    .ship-badge.sunk .ship-hp {
+      color: var(--danger);
+    }
+
+    .ship-pips {
+      display: flex;
+      gap: 2px;
+      height: 4px;
+    }
+
+    .pip {
+      flex: 1;
+      height: 100%;
+      background: var(--radar-cyan);
+      border-radius: 1px;
+    }
+
+    .ship-badge.ijn-badge .pip {
+      background: #e06b61;
+    }
+
+    .ship-badge.selected .pip {
+      background: var(--amber-bright);
+    }
+
+    .pip.lost {
+      background: rgba(255, 255, 255, 0.14) !important;
+    }
+
+    .ship-tag {
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.05;
+    }
+
+    .ship-badge.revealed .ship-tag {
+      color: var(--amber);
+    }
+
+    .ship-badge.sunk .ship-tag {
+      color: var(--danger);
+    }
+
+    /* Flex wrapper so 10x10 grid always fits cleanly with zero scrolling */
+    .grid-wrap-fit {
+      flex: 1 1 0;
+      min-height: 0;
+      min-width: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* 10x10 Plotting Grid Frame (sized dynamically by fitGridsToViewport) */
+    .grid-shell {
+      position: relative;
+      width: 240px;
+      max-width: 100%;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 16px 1fr;
+      grid-template-rows: 14px 1fr;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .coord-corner {
+      grid-column: 1;
+      grid-row: 1;
+      font-family: var(--font-mono);
+      font-size: 0.5rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .coord-cols {
+      grid-column: 2;
+      grid-row: 1;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      align-items: center;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    .coord-rows {
+      grid-column: 1;
+      grid-row: 2;
+      display: grid;
+      grid-template-rows: repeat(10, 1fr);
+      align-items: center;
+      justify-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    .grid-stage {
+      grid-column: 2;
+      grid-row: 2;
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      border: 1px solid var(--grid-strong);
+      background:
+        radial-gradient(circle at 50% 50%, rgba(30, 88, 118, 0.24) 0%, rgba(6, 20, 32, 0.96) 76%);
+    }
+
+    /* Faint polar CIC range rings inside grid */
+    .grid-radar-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      overflow: hidden;
+    }
+
+    .radar-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 1px solid rgba(79, 213, 228, 0.09);
+      pointer-events: none;
+    }
+
+    .radar-ring.r1 { width: 32%; height: 32%; }
+    .radar-ring.r2 { width: 64%; height: 64%; }
+    .radar-ring.r3 { width: 96%; height: 96%; }
+
+    .radar-sweep {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 145%;
+      height: 145%;
+      transform-origin: 50% 50%;
+      background: conic-gradient(
+        from 0deg,
+        rgba(79, 213, 228, 0) 0deg,
+        rgba(79, 213, 228, 0) 305deg,
+        rgba(79, 213, 228, 0.14) 360deg
+      );
+      animation: radarSpin 7.5s linear infinite;
+      pointer-events: none;
+      opacity: 0.7;
+    }
+
+    @keyframes radarSpin {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to   { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    .board-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      width: 100%;
+      height: 100%;
+    }
+
+    .ship-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .marker-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      pointer-events: none;
+    }
+
+    .cell {
+      position: relative;
+      border-right: 1px solid var(--grid-line);
+      border-bottom: 1px solid var(--grid-line);
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      border-top: 0;
+      border-left: 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 120ms ease;
+    }
+
+    .cell:nth-child(10n) { border-right: 0; }
+    .cell:nth-child(n+91) { border-bottom: 0; }
+
+    .cell.alt {
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    .cell:hover:not(:disabled) {
+      background: rgba(79, 213, 228, 0.14);
+    }
+
+    .cell.setup-valid {
+      background: rgba(79, 213, 228, 0.28) !important;
+      box-shadow: inset 0 0 0 1px rgba(79, 213, 228, 0.7);
+    }
+
+    .cell.setup-invalid {
+      background: rgba(226, 76, 65, 0.34) !important;
+      box-shadow: inset 0 0 0 1px rgba(226, 76, 65, 0.85);
+    }
+
+    .cell.targeted {
+      background: rgba(243, 173, 61, 0.24) !important;
+      box-shadow: inset 0 0 0 1.5px var(--amber-bright);
+    }
+
+    .cell.targeted-salvo {
+      background: rgba(255, 130, 56, 0.26) !important;
+      box-shadow: inset 0 0 0 1.5px #ff9d42;
+    }
+
+    .cell.shot-miss {
+      cursor: default;
+    }
+
+    .cell.shot-hit {
+      cursor: default;
+      background: rgba(226, 76, 65, 0.14);
+    }
+
+    .cell.last-impact {
+      box-shadow: inset 0 0 0 1.5px rgba(255, 220, 140, 0.8);
+    }
+
+    /* Markers rendered above ship SVG */
+    .mark-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mark-miss {
+      width: 30%;
+      height: 30%;
+      border-radius: 50%;
+      border: 1.5px solid rgba(190, 232, 244, 0.82);
+      background: rgba(140, 212, 232, 0.28);
+      box-shadow: 0 0 6px rgba(79, 213, 228, 0.35);
+    }
+
+    .mark-hit {
+      position: relative;
+      width: 66%;
+      height: 66%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mark-hit::before,
+    .mark-hit::after {
+      content: "";
+      position: absolute;
+      width: 100%;
+      height: 2.5px;
+      background: #ff6e54;
+      box-shadow: 0 0 8px rgba(255, 80, 48, 0.9);
+      border-radius: 1px;
+    }
+
+    .mark-hit::before { transform: rotate(45deg); }
+    .mark-hit::after  { transform: rotate(-45deg); }
+
+    .mark-hit-core {
+      width: 38%;
+      height: 38%;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffe49c 0%, #ff5a36 65%, rgba(255, 90, 54, 0) 100%);
+    }
+
+    .mark-target {
+      position: relative;
+      width: 72%;
+      height: 72%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mark-target svg {
+      width: 100%;
+      height: 100%;
+      stroke: var(--amber-bright);
+      filter: drop-shadow(0 0 4px rgba(243, 173, 61, 0.7));
+    }
+
+    .mark-target-num {
+      position: absolute;
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 700;
+      color: #fff6db;
+      text-shadow: 0 1px 3px #000;
+    }
+
+    /* Ship SVG placement wrapper */
+    .ship-sprite {
+      position: absolute;
+      display: block;
+      transition: opacity 260ms ease, filter 260ms ease;
+    }
+
+    .ship-sprite-inner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      display: block;
+    }
+
+    .ship-sprite svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      filter:
+        brightness(1.12)
+        saturate(1.25)
+        drop-shadow(0 0 6px rgba(196, 238, 255, 0.28))
+        drop-shadow(0 2px 6px rgba(0, 0, 0, 0.68));
+    }
+
+    .ship-sprite.selected-ship svg {
+      filter:
+        brightness(1.18)
+        saturate(1.3)
+        drop-shadow(0 0 9px rgba(255, 198, 88, 0.95))
+        drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
+    }
+
+    .ship-sprite.revealed-ship::after {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      border: 1.5px dashed rgba(243, 173, 61, 0.86);
+      border-radius: 3px;
+      pointer-events: none;
+    }
+
+    .ship-sprite.sunk-ship svg {
+      filter: grayscale(0.88) brightness(0.46) sepia(0.4) hue-rotate(-30deg);
+      opacity: 0.72;
+    }
+
+    .ship-sprite.sunk-ship::before {
+      content: "SUNK";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #ffdeda;
+      background: rgba(130, 22, 18, 0.9);
+      padding: 1px 5px;
+      border: 1px solid rgba(255, 130, 110, 0.75);
+      border-radius: 2px;
+      z-index: 5;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .turret {
+      transform-box: view-box;
+      transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Setup help hint under local grid */
+    .setup-hint {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-secondary);
+      text-align: center;
+      padding: 0 2px;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+
+    /* Compact Battle Log — inline on tall desktops, modal drawer on phones */
+    .log-panel {
+      background: rgba(30, 34, 40, 0.92);
+      border: 1px solid var(--gunmetal-border-strong);
+      border-radius: 4px;
+      padding: 7px 10px;
+      flex-shrink: 0;
+    }
+
+    .log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+      font-family: var(--font-display);
+      font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 112px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      line-height: 1.35;
+      color: var(--text-secondary);
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid rgba(182, 194, 206, 0.12);
+      padding-bottom: 2px;
+    }
+
+    .log-entry:last-child { border-bottom: 0; }
+    .log-turn { color: var(--amber); flex-shrink: 0; }
+    .log-hit { color: #ff856d; }
+    .log-reveal { color: var(--amber-bright); }
+    .log-sink { color: #ff604f; font-weight: 700; }
+
+    /* Bottom Gunmetal Command Dock (in flex flow so zero overlap ever) */
+    .command-dock {
+      position: relative;
+      z-index: 45;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, rgba(44, 50, 57, 0.98) 0%, rgba(26, 30, 35, 0.98) 100%);
+      border-top: 1px solid var(--gunmetal-border-strong);
+      padding: 5px max(8px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    }
+
+    .dock-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dock-status {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .dock-mode {
+      font-family: var(--font-display);
+      font-size: 0.94rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.05;
+    }
+
+    .dock-mode.salvo {
+      color: var(--amber-bright);
+    }
+
+    .dock-detail {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dock-detail.warn {
+      color: var(--amber);
+    }
+
+    .dock-buttons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 3px;
+      font-family: var(--font-display);
+      font-size: 0.94rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border: 1px solid var(--gunmetal-border-strong);
+      background: linear-gradient(180deg, rgba(66, 73, 82, 0.96) 0%, rgba(45, 51, 58, 0.98) 100%);
+      color: var(--text-primary);
+      transition: transform 90ms ease, background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, rgba(80, 88, 99, 0.98) 0%, rgba(56, 63, 71, 0.98) 100%);
+      border-color: var(--amber);
+    }
+
+    .btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #f3b141 0%, #cf861f 100%);
+      border-color: #ffcf75;
+      color: #10161c;
+      padding: 0 15px;
+      box-shadow: 0 0 14px rgba(243, 173, 61, 0.28);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ffc259 0%, #dc9326 100%);
+      border-color: #ffe2a4;
+    }
+
+    .btn-ghost-sm {
+      height: 36px;
+      padding: 0 9px;
+      font-size: 0.82rem;
+    }
+
+    /* Modals (Rules / Victory / Defeat / Draw) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(14, 16, 19, 0.84);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none !important;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 450px;
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: linear-gradient(180deg, #323840 0%, #22262b 100%);
+      border: 1px solid rgba(196, 155, 80, 0.58);
+      border-radius: 5px;
+      padding: 16px;
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      color: var(--brass);
+    }
+
+    .modal-title {
+      font-family: var(--font-display);
+      font-size: 1.85rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin: 0;
+      line-height: 1.05;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .modal-title.victory { color: var(--amber-bright); }
+    .modal-title.defeat  { color: #ff7c6e; }
+    .modal-title.draw    { color: var(--radar-cyan); }
+
+    .modal-body {
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .modal-body p { margin: 0; }
+    .modal-body strong { color: var(--text-primary); }
+
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 10px 0;
+      border-top: 1px solid var(--panel-border);
+      border-bottom: 1px solid var(--panel-border);
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .stat-lbl {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+
+    /* Lobby Mode Selector & PeerJS Join/Host Controls */
+    .lobby-modes {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 4px;
+    }
+
+    .mode-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      width: 100%;
+      padding: 10px 13px;
+      background: linear-gradient(180deg, rgba(60, 67, 76, 0.92) 0%, rgba(42, 47, 54, 0.95) 100%);
+      border: 1px solid var(--gunmetal-border-strong);
+      border-radius: 4px;
+      color: var(--text-primary);
+      cursor: pointer;
+      text-align: left;
+      transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+    }
+
+    .mode-btn:hover {
+      background: linear-gradient(180deg, rgba(72, 80, 90, 0.96) 0%, rgba(50, 56, 64, 0.96) 100%);
+      border-color: var(--amber);
+    }
+
+    .mode-btn:active { transform: scale(0.99); }
+
+    .mode-btn.primary-mode {
+      border-color: rgba(243, 173, 61, 0.7);
+      background: linear-gradient(180deg, rgba(76, 66, 48, 0.72) 0%, rgba(44, 48, 54, 0.96) 100%);
+    }
+
+    .mode-btn.host-selected {
+      border-color: var(--amber-bright);
+      background: linear-gradient(180deg, rgba(78, 72, 54, 0.85) 0%, rgba(42, 47, 54, 0.98) 100%);
+      box-shadow: inset 0 0 0 1px rgba(255, 209, 110, 0.35);
+    }
+
+    .mode-btn-title {
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+
+    .mode-btn.primary-mode .mode-btn-title { color: var(--amber-bright); }
+    .mode-btn.ijn-mode .mode-btn-title { color: #f6a094; }
+
+    .mode-btn-sub {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--text-secondary);
+      line-height: 1.25;
+    }
+
+    .lobby-section-box {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 10px 12px;
+      border: 1px solid var(--gunmetal-border-strong);
+      border-radius: 4px;
+      background: rgba(26, 30, 35, 0.75);
+      transition: opacity 180ms ease, filter 180ms ease, border-color 180ms ease;
+    }
+
+    .lobby-section-box.host-active {
+      border-color: rgba(243, 173, 61, 0.68);
+    }
+
+    .lobby-section-box.is-disabled {
+      opacity: 0.38;
+      filter: grayscale(0.9);
+      pointer-events: none;
+    }
+
+    .lobby-section-title {
+      font-family: var(--font-display);
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #f6a094;
+      line-height: 1.1;
+    }
+
+    .lobby-section-sub {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      line-height: 1.25;
+    }
+
+    .join-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .room-code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      background: rgba(18, 21, 25, 0.92);
+      border: 1px solid rgba(243, 173, 61, 0.58);
+      border-radius: 4px;
+    }
+
+    .room-code-val {
+      font-family: var(--font-mono);
+      font-size: 1.42rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--amber-bright);
+      line-height: 1;
+    }
+
+    .room-code-prefix {
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+    }
+
+    .join-input {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      padding: 0 10px;
+      background: rgba(18, 21, 25, 0.94);
+      border: 1px solid var(--gunmetal-border-strong);
+      border-radius: 4px;
+      color: var(--amber-bright);
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .join-input::placeholder {
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      font-size: 0.88rem;
+      font-weight: 400;
+    }
+
+    .join-input:focus {
+      outline: 2px solid var(--amber-bright);
+      outline-offset: 1px;
+      border-color: var(--amber);
+    }
+
+    .join-input:disabled {
+      background: rgba(24, 27, 30, 0.6);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .net-status {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--radar-cyan);
+      text-align: center;
+      padding: 2px 0 0;
+    }
+
+    .net-status.error { color: #ff8a7e; }
+    .net-status.ready { color: var(--amber-bright); }
+
+    /* Turn clash overlay banner (brief non-blocking ribbon) */
+    .clash-toast {
+      position: fixed;
+      top: 46px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 65;
+      padding: 5px 14px;
+      background: rgba(30, 34, 39, 0.95);
+      border: 1px solid var(--amber);
+      border-radius: 3px;
+      font-family: var(--font-display);
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--amber-bright);
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    .clash-toast.show { opacity: 1; }
+
+    /* Compact screens: hide inline action log so boards stay zero-scroll; toggle via topbar Log button */
+    .log-panel {
+      display: none;
+    }
+
+    .log-panel.inline-visible {
+      display: block;
+    }
+
+    .btn-log-toggle {
+      display: inline-flex;
+    }
+
+    /* Landscape Orientation (phones & tablets & desktop): side-by-side boards, zero scroll */
+    @media (orientation: landscape) {
+      .arena {
+        flex-direction: row;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      /* Your Fleet on left, Enemy Waters on right */
+      .board-panel.usn-panel { order: 1; }
+      .board-panel.enemy-panel { order: 2; }
+    }
+
+    /* Short Landscape Phones (height <= 500px): ultra-compact chrome for max grid size */
+    @media (orientation: landscape) and (max-height: 500px) {
+      .topbar { height: 34px; }
+      .brand { font-size: 1rem; }
+      .icon-btn { height: 24px; min-width: 28px; padding: 0 5px; }
+      .icon-btn .btn-txt { display: none; }
+      .main-wrap { padding: 3px max(6px, env(safe-area-inset-right, 0px)) 3px max(6px, env(safe-area-inset-left, 0px)); gap: 3px; }
+      .status-banner { padding: 2px 6px; font-size: 0.66rem; }
+      .board-panel { padding: 3px 5px; gap: 2px; }
+      .board-title { font-size: 0.82rem; }
+      .board-sub { font-size: 0.58rem; }
+      .ship-badge { padding: 2px 3px; gap: 1px; }
+      .ship-short { font-size: 0.68rem; }
+      .ship-hp { font-size: 0.58rem; }
+      .ship-pips { height: 3px; }
+      .ship-tag { display: none; }
+      .setup-hint { display: none !important; }
+      .command-dock { padding: 3px max(8px, env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+      .dock-mode { font-size: 0.84rem; }
+      .dock-detail { font-size: 0.6rem; }
+      .btn { height: 30px; font-size: 0.82rem; padding: 0 10px; }
+      .btn-ghost-sm { height: 28px; font-size: 0.74rem; padding: 0 8px; }
+    }
+
+    /* Desktop / Large Screens */
+    @media (min-width: 900px) and (min-height: 620px) {
+      .topbar { height: 48px; padding: 0 20px; }
+      .brand { font-size: 1.42rem; }
+      .topbar-meta { display: inline-block; }
+      .icon-btn { height: 32px; padding: 0 9px; font-size: 0.68rem; }
+      .main-wrap { padding: 8px 16px; gap: 8px; }
+      .arena { flex-direction: row; align-items: stretch; gap: 14px; }
+      .board-panel { padding: 8px 10px; gap: 5px; }
+      .board-panel.usn-panel { order: 1; }
+      .board-panel.enemy-panel { order: 2; }
+      .ship-short { font-size: 0.86rem; }
+      .ship-hp { font-size: 0.68rem; }
+      .ship-tag { font-size: 0.58rem; }
+    }
+
+    /* Action Plot Log stays collapsed by default on all viewports; toggled via topbar Log button */
+
+    /* Portrait Mode: stack cleanly, hide secondary labels on tight phones, CENTER "LOCK IN ORDERS" */
+    @media (orientation: portrait) {
+      .dock-inner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+      }
+      .dock-status {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .dock-buttons {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      /* Planning mode in portrait: mathematically dead-center "LOCK IN ORDERS" in middle of screen */
+      .dock-buttons.portrait-center-lock {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 6px;
+      }
+      .dock-buttons.portrait-center-lock .dock-slot-left {
+        justify-self: start;
+      }
+      .dock-buttons.portrait-center-lock .dock-slot-center {
+        grid-column: 2;
+        justify-self: center;
+        min-width: 150px;
+      }
+      .dock-buttons.portrait-center-lock .dock-slot-right {
+        grid-column: 3;
+        justify-self: end;
+      }
+    }
+
+    /* Narrow phones (<= 560px): icon-only topbar buttons & slim roster chips */
+    @media (max-width: 560px) {
+      .icon-btn .btn-txt { display: none; }
+      .brand { font-size: 1.06rem; }
+      .brand span { font-size: 0.94rem; }
+      .ship-badge { padding: 2px 3px; gap: 1px; }
+      .ship-short { font-size: 0.68rem; }
+      .ship-hp { font-size: 0.58rem; }
+      .ship-pips { height: 3px; }
+      .ship-tag { display: none; }
+      .btn { padding: 0 9px; font-size: 0.86rem; height: 34px; }
+      .btn-ghost-sm { height: 32px; font-size: 0.78rem; padding: 0 8px; }
+    }
+
+    /* Respect reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      .radar-sweep { animation: none; opacity: 0.15; }
+      .turret { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fxCanvas" aria-hidden="true"></canvas>
+  <div id="clashToast" class="clash-toast" role="status" aria-live="polite"></div>
+
+  <div id="appShell">
+    <header class="topbar">
+      <div class="brand">FLEET BATTLE<span>: PACIFIC THEATER</span></div>
+      <div class="topbar-meta">Leyte Gulf · October 1944 · 10°N 125°E</div>
+      <div class="topbar-actions">
+        <button id="btnLogToggle" class="icon-btn btn-log-toggle" type="button" aria-label="Toggle action plot log" aria-expanded="false" aria-controls="logModal" title="Action Plot Log">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          <span class="btn-txt">Log</span>
+        </button>
+        <button id="btnFullscreen" class="icon-btn" type="button" aria-label="Enter fullscreen" title="Fullscreen">
+          <svg id="fsIconEnter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          <svg id="fsIconExit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          <span class="btn-txt" id="fsLabel">Fullscreen</span>
+        </button>
+        <button id="btnSound" class="icon-btn" type="button" aria-label="Toggle sound" title="Toggle Sound">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path id="soundWave" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span class="btn-txt" id="soundLabel">Audio On</span>
+        </button>
+        <button id="btnRules" class="icon-btn" type="button" aria-label="Battle rules" title="Rules">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span class="btn-txt">Rules</span>
+        </button>
+        <button id="btnRestartTop" class="icon-btn" type="button" aria-label="New battle" title="New Battle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span class="btn-txt">New Game</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-wrap">
+      <div class="status-banner">
+        <div id="statusText" class="status-text">Deploy your task force, then begin the engagement.</div>
+        <div id="statusTurn" class="status-turn">Setup · 5/5 USN</div>
+      </div>
+
+      <section class="arena" aria-label="Naval combat plotting tables">
+        <!-- Enemy Waters (TOP on mobile portrait) -->
+        <div id="enemyPanel" class="board-panel enemy-panel">
+          <div class="board-head">
+            <div id="enemyTitle" class="board-title ijn">Enemy Waters — IJN Fleet</div>
+            <div id="ijnSummary" class="board-sub">5 afloat · 17 HP</div>
+          </div>
+          <div id="ijnRoster" class="roster" aria-label="Enemy fleet status"></div>
+          <div class="grid-wrap-fit">
+            <div class="grid-shell">
+              <div class="coord-corner"></div>
+              <div id="ijnCols" class="coord-cols"></div>
+              <div id="ijnRows" class="coord-rows"></div>
+              <div id="ijnStage" class="grid-stage">
+                <div class="grid-radar-bg" aria-hidden="true">
+                  <div class="radar-ring r1"></div>
+                  <div class="radar-ring r2"></div>
+                  <div class="radar-ring r3"></div>
+                  <div class="radar-sweep"></div>
+                </div>
+                <div id="ijnGrid" class="board-grid" role="grid" aria-label="Enemy Waters grid"></div>
+                <div id="ijnShips" class="ship-layer" aria-hidden="true"></div>
+                <div id="ijnMarkers" class="marker-layer" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Your Fleet (BOTTOM on mobile portrait, LEFT in landscape) -->
+        <div id="usnPanel" class="board-panel usn-panel">
+          <div class="board-head">
+            <div id="localTitle" class="board-title usn">Your Fleet — USN Task Force</div>
+            <div id="usnSummary" class="board-sub">5 afloat · 17 HP</div>
+          </div>
+          <div id="usnRoster" class="roster" aria-label="USN fleet status"></div>
+          <div class="grid-wrap-fit">
+            <div class="grid-shell">
+              <div class="coord-corner"></div>
+              <div id="usnCols" class="coord-cols"></div>
+              <div id="usnRows" class="coord-rows"></div>
+              <div id="usnStage" class="grid-stage">
+                <div class="grid-radar-bg" aria-hidden="true">
+                  <div class="radar-ring r1"></div>
+                  <div class="radar-ring r2"></div>
+                  <div class="radar-ring r3"></div>
+                </div>
+                <div id="usnGrid" class="board-grid" role="grid" aria-label="Your Fleet grid"></div>
+                <div id="usnShips" class="ship-layer" aria-hidden="true"></div>
+                <div id="usnMarkers" class="marker-layer" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+          <div id="usnHint" class="setup-hint">Tap a ship to reposition, or tap Rotate to turn it.</div>
+        </div>
+      </section>
+
+      <section class="log-panel" aria-label="Action log">
+        <div class="log-head">
+          <span>Action Plot Log</span>
+          <span id="logCount" style="font-family:var(--font-mono);font-size:0.65rem;font-weight:400;">0 turns</span>
+        </div>
+        <div id="logList" class="log-list">
+          <div class="log-entry"><span class="log-turn">CIC</span><span>Surface search active across Leyte Gulf. Place ships to start.</span></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed Bottom Thumb-Zone Command Dock -->
+    <div class="command-dock">
+      <div class="dock-inner">
+        <div class="dock-status">
+          <div id="dockMode" class="dock-mode">Fleet Deployment</div>
+          <div id="dockDetail" class="dock-detail">Select a ship on your grid or randomize</div>
+        </div>
+        <div id="dockButtons" class="dock-buttons"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="modal-card">
+      <div class="modal-kicker">Battle of Leyte Gulf · October 1944</div>
+      <h2 id="rulesTitle" class="modal-title">Simultaneous Command Rules</h2>
+      <div class="modal-body">
+        <p><strong>Simultaneous Turns:</strong> Both fleets secretly lock in their orders before either side sees the other's move. When you tap <strong>Lock In Orders</strong>, all shells, bombs, and torpedoes launch together.</p>
+        <p><strong>Normal Fire:</strong> Choose <strong>1</strong> untargeted enemy cell. Keeps your fleet hidden.</p>
+        <p><strong>Salvo Fire:</strong> Tap any surviving friendly ship (on your grid or roster strip) to fire <strong>N</strong> shots at once, where <strong>N</strong> is its remaining undamaged cells at the start of the turn.</p>
+        <p><strong>The Salvo Reveal:</strong> Any ship that fires a Salvo immediately and permanently reveals its exact coordinates and silhouette on the enemy radar plot.</p>
+        <p><strong>Shells in the Air:</strong> Even if a ship takes fatal damage on a turn, its committed shots still fly and deal full damage. Sinking the final ship of both fleets on the same turn results in a <strong>Mutual Annihilation Draw</strong>.</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btnCloseRules" class="btn btn-primary" type="button">Return to Table</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Action Log Modal -->
+  <div id="logModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+    <div class="modal-card">
+      <div class="modal-kicker">Battle of Leyte Gulf · Combat Plot</div>
+      <h2 id="logModalTitle" class="modal-title">Action Plot Log</h2>
+      <div id="logModalList" class="log-list" style="max-height:52dvh;"></div>
+      <div class="modal-actions">
+        <button id="btnCloseLog" class="btn btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Startup Mode Selector / Unified PeerJS Lobby Modal -->
+  <div id="lobbyModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle">
+    <div class="modal-card">
+      <div class="modal-kicker">Battle of Leyte Gulf · October 1944</div>
+      <h2 id="lobbyTitle" class="modal-title">Pacific Theater Command</h2>
+
+      <div id="lobbyMain" class="lobby-modes">
+        <button id="btnModeSolo" class="mode-btn primary-mode" type="button">
+          <span class="mode-btn-title">Solo vs. IJN AI</span>
+          <span class="mode-btn-sub">Command TF 38 &amp; 77 against the smart simultaneous AI opponent</span>
+        </button>
+
+        <button id="btnModeHost" class="mode-btn" type="button">
+          <span class="mode-btn-title">Host 2-Player Game (USN)</span>
+          <span class="mode-btn-sub">Generate a 4-letter room code and wait for Player 2 via WebRTC</span>
+        </button>
+
+        <!-- Revealed inline when Host 2-Player Game is selected -->
+        <div id="lobbyHost" class="lobby-section-box host-active" hidden>
+          <div class="lobby-section-sub">Share this room code with Player 2. Their device connects directly as the <strong>IJN Fleet</strong>.</div>
+          <div class="room-code-box">
+            <div>
+              <div class="room-code-prefix">LEYTE-</div>
+              <div id="hostRoomCode" class="room-code-val">----</div>
+            </div>
+            <button id="btnCopyCode" class="btn btn-ghost-sm" type="button">Copy</button>
+          </div>
+          <div id="hostStatus" class="net-status">Opening PeerJS radio channel…</div>
+          <div class="modal-actions" style="margin-top:0;">
+            <button id="btnHostBack" class="btn btn-ghost-sm" type="button">Cancel Host</button>
+          </div>
+        </div>
+
+        <!-- Inline Join 2-Player Game section — greyed out & disabled while hosting -->
+        <div id="lobbyJoin" class="lobby-section-box">
+          <div class="lobby-section-title">Join 2-Player Game (IJN)</div>
+          <div class="lobby-section-sub">Enter the 4-letter room code shown on Player 1's screen (or <code>LEYTE-XXXX</code>).</div>
+          <div class="join-row">
+            <input id="joinCodeInput" class="join-input" type="text" maxlength="12" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button id="btnJoinConnect" class="btn btn-primary" type="button">Connect</button>
+          </div>
+          <div id="joinStatus" class="net-status"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="endModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="endTitle">
+    <div class="modal-card">
+      <div class="modal-kicker" id="endKicker">Engagement Concluded</div>
+      <h2 id="endTitle" class="modal-title">Victory</h2>
+      <div class="modal-body">
+        <p id="endSummary">Task Force 38 &amp; 77 have secured Leyte Gulf.</p>
+        <div id="rematchStatus" class="net-status" hidden></div>
+      </div>
+      <div class="modal-stats">
+        <div>
+          <div id="statTurns" class="stat-num">0</div>
+          <div class="stat-lbl">Turns</div>
+        </div>
+        <div>
+          <div id="statAcc" class="stat-num">0%</div>
+          <div id="statAccLbl" class="stat-lbl">Hit Rate</div>
+        </div>
+        <div>
+          <div id="statSunk" class="stat-num">5/5</div>
+          <div id="statSunkLbl" class="stat-lbl">Enemy Sunk</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btnBackToLobby" class="btn btn-ghost-sm" type="button">Change Mode</button>
+        <button id="btnPlayAgain" class="btn btn-primary" type="button">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    /* =========================================================================
+     * 1. HISTORICAL FACTIONS & ROSTERS (October 1944 — Leyte Gulf)
+     * ========================================================================= */
+    const GRID_SIZE = 10;
+    const COLS = ["A","B","C","D","E","F","G","H","I","J"];
+
+    const FLEET_DEFS = {
+      usn: [
+        { id: "cv6",   name: "USS Enterprise",   short: "ENT", hull: "CV-6",   classLabel: "Carrier",    size: 5, weapon: "carrier"    },
+        { id: "bb48",  name: "USS West Virginia",short: "WVA", hull: "BB-48",  classLabel: "Battleship", size: 4, weapon: "battleship" },
+        { id: "ca28",  name: "USS Louisville",   short: "LOU", hull: "CA-28",  classLabel: "Cruiser",    size: 3, weapon: "cruiser"    },
+        { id: "ss227", name: "USS Darter",       short: "DAR", hull: "SS-227", classLabel: "Submarine",  size: 3, weapon: "submarine"  },
+        { id: "dd557", name: "USS Johnston",     short: "JOH", hull: "DD-557", classLabel: "Destroyer",  size: 2, weapon: "destroyer"  }
+      ],
+      ijn: [
+        { id: "zuikaku",  name: "IJN Zuikaku",  short: "ZUI", hull: "CV", classLabel: "Carrier",    size: 5, weapon: "carrier"    },
+        { id: "yamato",   name: "IJN Yamato",   short: "YAM", hull: "BB", classLabel: "Battleship", size: 4, weapon: "battleship" },
+        { id: "tone",     name: "IJN Tone",     short: "TON", hull: "CA", classLabel: "Cruiser",    size: 3, weapon: "cruiser"    },
+        { id: "i56",      name: "IJN I-56",     short: "I56", hull: "SS", classLabel: "Submarine",  size: 3, weapon: "submarine"  },
+        { id: "yukikaze", name: "IJN Yukikaze", short: "YUK", hull: "DD", classLabel: "Destroyer",  size: 2, weapon: "destroyer"  }
+      ]
+    };
+
+    const coordLabel = (r, c) => `${COLS[c]}${r + 1}`;
+    const cellKey = (r, c) => `${r},${c}`;
+    const parseKey = (k) => {
+      const [r, c] = k.split(",").map(Number);
+      return { r, c };
+    };
+    const isReducedMotion = () =>
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    /* =========================================================================
+     * 2. CUSTOM INLINE SVG TOP-DOWN NAVAL ARTWORK (All 10 Named Ships)
+     *    Coordinate system: horizontal facing RIGHT (bow at right x=size*100).
+     *    Height = 100 units, width = size * 100 units.
+     *    Turrets carry data-px, data-py, and transform-origin for dynamic aiming.
+     * ========================================================================= */
+    function renderShipSVG(ship) {
+      const w = ship.size * 100;
+      const h = 100;
+      let inner = "";
+
+      switch (ship.id) {
+        /* ── USN: USS Enterprise (CV-6) — Bright White/Steel Yorktown-class Carrier (5 slots) ── */
+        case "cv6":
+          inner = `
+            <defs>
+              <linearGradient id="cv6Deck" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#86aac6"/>
+                <stop offset="50%" stop-color="#b4cde0"/>
+                <stop offset="100%" stop-color="#7ca0bd"/>
+              </linearGradient>
+            </defs>
+            <path d="M18,22 L462,22 L494,36 L494,64 L462,78 L18,78 L8,64 L8,36 Z" fill="#46657f" stroke="#e4f4ff" stroke-width="1.8"/>
+            <path d="M12,18 L478,18 L491,26 L491,74 L478,82 L12,82 L6,74 L6,26 Z" fill="url(#cv6Deck)" stroke="#f0f9ff" stroke-width="1.8"/>
+            <line x1="12" y1="31" x2="484" y2="31" stroke="rgba(255,255,255,0.42)" stroke-width="1.1"/>
+            <line x1="12" y1="69" x2="484" y2="69" stroke="rgba(255,255,255,0.42)" stroke-width="1.1"/>
+            <line x1="28" y1="50" x2="465" y2="50" stroke="#ffffff" stroke-width="2.6" stroke-dasharray="16 10" opacity="0.96"/>
+            <line x1="36" y1="22" x2="36" y2="78" stroke="rgba(25,44,62,0.7)" stroke-width="1.5"/>
+            <line x1="50" y1="22" x2="50" y2="78" stroke="rgba(25,44,62,0.7)" stroke-width="1.5"/>
+            <line x1="64" y1="22" x2="64" y2="78" stroke="rgba(25,44,62,0.7)" stroke-width="1.5"/>
+            <rect x="115" y="34" width="44" height="32" fill="#6d92b0" stroke="#eef8ff" stroke-width="1.3"/>
+            <rect x="260" y="34" width="42" height="32" fill="#6d92b0" stroke="#eef8ff" stroke-width="1.3"/>
+            <rect x="382" y="34" width="44" height="32" fill="#6d92b0" stroke="#eef8ff" stroke-width="1.3"/>
+            <line x1="436" y1="36" x2="484" y2="36" stroke="#ffffff" stroke-width="1.8"/>
+            <line x1="436" y1="64" x2="484" y2="64" stroke="#ffffff" stroke-width="1.8"/>
+            <text x="454" y="55" fill="#102536" font-family="monospace" font-size="18" font-weight="700" text-anchor="middle">6</text>
+            <path d="M242,74 L334,74 L340,81 L334,88 L242,88 L236,81 Z" fill="#dcebf6" stroke="#2c4e6b" stroke-width="1.3"/>
+            <rect x="278" y="75" width="22" height="12" rx="2" fill="#3a5c78" stroke="#eef7ff" stroke-width="1"/>
+            <circle cx="289" cy="81" r="4" fill="#13222e"/>
+            <rect x="312" y="76" width="16" height="10" fill="#eef6fc" stroke="#476c8c" stroke-width="0.9"/>
+            <g transform="translate(92,33) scale(0.74)"><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#0c2640" stroke-width="4.5" stroke-linecap="round"/><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#4ca8ff" stroke-width="2.4" stroke-linecap="round"/></g>
+            <g transform="translate(92,67) scale(0.74)"><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#0c2640" stroke-width="4.5" stroke-linecap="round"/><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#4ca8ff" stroke-width="2.4" stroke-linecap="round"/></g>
+            <g transform="translate(200,50) scale(0.78)"><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#0c2640" stroke-width="4.5" stroke-linecap="round"/><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#4ca8ff" stroke-width="2.4" stroke-linecap="round"/></g>
+          `;
+          break;
+
+        /* ── IJN: IJN Zuikaku — Bright Silver-Steel Shōkaku-class Carrier (5 slots) ── */
+        case "zuikaku":
+          inner = `
+            <defs>
+              <linearGradient id="zuiDeck" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#879e8d"/>
+                <stop offset="48%" stop-color="#aec0b0"/>
+                <stop offset="100%" stop-color="#839a88"/>
+              </linearGradient>
+            </defs>
+            <path d="M14,24 L452,20 L492,38 L492,62 L452,80 L14,76 L7,60 L7,40 Z" fill="#4f6154" stroke="#f0f6ee" stroke-width="1.8"/>
+            <path d="M12,21 L456,18 Q484,22 488,50 Q484,78 456,82 L12,79 Q7,50 12,21 Z" fill="url(#zuiDeck)" stroke="#f6faf2" stroke-width="1.8"/>
+            <path d="M130,20 L185,20 L155,80 L105,80 Z" fill="rgba(54,78,58,0.28)"/>
+            <path d="M295,19 L345,19 L325,81 L275,81 Z" fill="rgba(54,78,58,0.28)"/>
+            <line x1="26" y1="50" x2="430" y2="50" stroke="#ffffff" stroke-width="2.4" stroke-dasharray="15 11" opacity="0.95"/>
+            <line x1="18" y1="25" x2="448" y2="23" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/>
+            <line x1="18" y1="75" x2="448" y2="77" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/>
+            <rect x="86" y="34" width="38" height="32" fill="#6d8272" stroke="#f2f7f0" stroke-width="1.2"/>
+            <rect x="225" y="34" width="38" height="32" fill="#6d8272" stroke="#f2f7f0" stroke-width="1.2"/>
+            <rect x="364" y="34" width="38" height="32" fill="#6d8272" stroke="#f2f7f0" stroke-width="1.2"/>
+            <circle cx="445" cy="50" r="16" fill="#fffaf0"/>
+            <circle cx="445" cy="50" r="10.8" fill="#ef3c30"/>
+            <path d="M295,74 L350,74 L355,83 L348,88 L294,88 Z" fill="#e6eee5" stroke="#3c4a3f" stroke-width="1.2"/>
+            <rect x="310" y="79" width="16" height="14" rx="2" fill="#3b4a3e" stroke="#f0f6ee" stroke-width="0.9"/>
+            <g transform="translate(160,36) scale(0.74)"><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#1e2d20" stroke-width="4.5" stroke-linecap="round"/><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#d9f0d2" stroke-width="2.2" stroke-linecap="round"/><circle cx="2" cy="-7" r="2.2" fill="#ef3c30"/><circle cx="2" cy="7" r="2.2" fill="#ef3c30"/></g>
+            <g transform="translate(160,64) scale(0.74)"><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#1e2d20" stroke-width="4.5" stroke-linecap="round"/><path d="M12,0 L-10,0 M2,-13 L2,13 M-9,-5 L-9,5" stroke="#d9f0d2" stroke-width="2.2" stroke-linecap="round"/><circle cx="2" cy="-7" r="2.2" fill="#ef3c30"/><circle cx="2" cy="7" r="2.2" fill="#ef3c30"/></g>
+          `;
+          break;
+
+        /* ── USN: USS West Virginia (BB-48) — Bright Steel-White Battleship (4 slots) ── */
+        case "bb48":
+          inner = `
+            <defs>
+              <linearGradient id="bbDeck" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#84a8c4"/>
+                <stop offset="50%" stop-color="#c3d4e0"/>
+                <stop offset="100%" stop-color="#84a8c4"/>
+              </linearGradient>
+            </defs>
+            <path d="M16,32 Q32,16 110,16 L295,16 Q358,20 392,50 Q358,80 295,84 L110,84 Q32,84 16,68 Q8,50 16,32 Z" fill="#4b6c88" stroke="#eaf6ff" stroke-width="1.9"/>
+            <path d="M22,35 Q36,22 110,22 L292,22 Q348,26 378,50 Q348,74 292,78 L110,78 Q36,78 22,65 Q14,50 22,35 Z" fill="url(#bbDeck)" stroke="#dcecf8" stroke-width="1.2"/>
+            <rect x="148" y="31" width="102" height="38" rx="6" fill="#dcebf6" stroke="#456988" stroke-width="1.3"/>
+            <circle cx="164" cy="50" r="9" fill="#9fc0d9" stroke="#ffffff" stroke-width="1.3"/>
+            <line x1="158" y1="44" x2="170" y2="56" stroke="#1e3c54" stroke-width="1.2"/>
+            <line x1="170" y1="44" x2="158" y2="56" stroke="#1e3c54" stroke-width="1.2"/>
+            <ellipse cx="202" cy="50" rx="12" ry="9" fill="#2c475d" stroke="#f0f8ff" stroke-width="1.2"/>
+            <ellipse cx="202" cy="50" rx="7" ry="5" fill="#101a24"/>
+            <rect x="222" y="35" width="24" height="30" rx="4" fill="#eef7ff" stroke="#3c607e" stroke-width="1.2"/>
+            <circle cx="234" cy="50" r="6" fill="#6d99ba" stroke="#ffffff" stroke-width="1.1"/>
+            <g class="turret" data-turret="t1" data-px="76" data-py="50" style="transform-origin:76px 50px;transform:rotate(180deg)">
+              <rect x="64" y="39" width="24" height="22" rx="4" fill="#e2eff8" stroke="#325573" stroke-width="1.3"/>
+              <line x1="88" y1="45" x2="115" y2="45" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="88" y1="55" x2="115" y2="55" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t2" data-px="118" data-py="50" style="transform-origin:118px 50px;transform:rotate(180deg)">
+              <rect x="106" y="39" width="24" height="22" rx="4" fill="#eef7ff" stroke="#325573" stroke-width="1.3"/>
+              <line x1="130" y1="45" x2="156" y2="45" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="130" y1="55" x2="156" y2="55" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t3" data-px="278" data-py="50" style="transform-origin:278px 50px;transform:rotate(0deg)">
+              <rect x="266" y="39" width="24" height="22" rx="4" fill="#eef7ff" stroke="#325573" stroke-width="1.3"/>
+              <line x1="290" y1="45" x2="318" y2="45" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="290" y1="55" x2="318" y2="55" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t4" data-px="320" data-py="50" style="transform-origin:320px 50px;transform:rotate(0deg)">
+              <rect x="308" y="39" width="24" height="22" rx="4" fill="#e2eff8" stroke="#325573" stroke-width="1.3"/>
+              <line x1="332" y1="45" x2="359" y2="45" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="332" y1="55" x2="359" y2="55" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+          `;
+          break;
+
+        /* ── IJN: IJN Yamato — Bright Steel-Ivory Flared Battleship (4 slots) ── */
+        case "yamato":
+          inner = `
+            <defs>
+              <linearGradient id="yamDeck" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#8b9799"/>
+                <stop offset="50%" stop-color="#c9c4ae"/>
+                <stop offset="100%" stop-color="#8b9799"/>
+              </linearGradient>
+            </defs>
+            <path d="M16,33 Q42,10 148,10 L256,10 Q346,12 394,50 Q346,88 256,90 L148,90 Q42,90 16,67 Q8,50 16,33 Z" fill="#576366" stroke="#f4f8f5" stroke-width="2"/>
+            <path d="M22,36 Q46,16 148,16 L254,16 Q336,18 380,50 Q336,82 254,84 L148,84 Q46,84 22,64 Q15,50 22,36 Z" fill="url(#yamDeck)" stroke="#e4ebe8" stroke-width="1.2"/>
+            <rect x="26" y="40" width="28" height="20" fill="#778486" stroke="#f0f5f2" stroke-width="0.9"/>
+            <path d="M142,27 L226,27 L244,37 L244,63 L226,73 L142,73 L132,50 Z" fill="#e6ecea" stroke="#3c474a" stroke-width="1.3"/>
+            <ellipse cx="176" cy="50" rx="15" ry="11" fill="#323d40" stroke="#f2f6f4" stroke-width="1.3"/>
+            <ellipse cx="174" cy="50" rx="9" ry="6" fill="#0d1314"/>
+            <rect x="200" y="34" width="28" height="32" rx="4" fill="#d0dad8" stroke="#384447" stroke-width="1.2"/>
+            <rect x="206" y="39" width="16" height="22" rx="3" fill="#f5f9f7" stroke="#384447" stroke-width="1.1"/>
+            <circle cx="214" cy="50" r="4.5" fill="#ef3c30"/>
+            <circle cx="152" cy="31" r="6" fill="#edf2f0" stroke="#3d494c" stroke-width="0.9"/>
+            <circle cx="152" cy="69" r="6" fill="#edf2f0" stroke="#3d494c" stroke-width="0.9"/>
+            <g class="turret" data-turret="t1" data-px="96" data-py="50" style="transform-origin:96px 50px;transform:rotate(180deg)">
+              <rect x="80" y="34" width="32" height="32" rx="6" fill="#e6ecea" stroke="#3a4548" stroke-width="1.4"/>
+              <line x1="112" y1="41" x2="146" y2="41" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="112" y1="50" x2="148" y2="50" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="112" y1="59" x2="146" y2="59" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t2" data-px="270" data-py="50" style="transform-origin:270px 50px;transform:rotate(0deg)">
+              <rect x="254" y="34" width="32" height="32" rx="6" fill="#f2f6f4" stroke="#3a4548" stroke-width="1.4"/>
+              <line x1="286" y1="41" x2="322" y2="41" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="286" y1="50" x2="324" y2="50" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="286" y1="59" x2="322" y2="59" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t3" data-px="324" data-py="50" style="transform-origin:324px 50px;transform:rotate(0deg)">
+              <rect x="308" y="34" width="32" height="32" rx="6" fill="#e6ecea" stroke="#3a4548" stroke-width="1.4"/>
+              <line x1="340" y1="41" x2="374" y2="41" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="340" y1="50" x2="376" y2="50" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+              <line x1="340" y1="59" x2="374" y2="59" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+            </g>
+          `;
+          break;
+
+        /* ── USN: USS Louisville (CA-28) — Bright Steel-White Heavy Cruiser (3 slots) ── */
+        case "ca28":
+          inner = `
+            <path d="M12,34 Q28,22 92,22 L212,22 Q264,25 294,50 Q264,75 212,78 L92,78 Q28,78 12,66 Q7,50 12,34 Z" fill="#466987" stroke="#eaf6ff" stroke-width="1.8"/>
+            <path d="M18,37 Q32,27 92,27 L210,27 Q256,30 282,50 Q256,70 210,73 L92,73 Q32,73 18,63 Z" fill="#90b4cf" stroke="#dff0fc" stroke-width="1.1"/>
+            <rect x="108" y="36" width="84" height="28" rx="4" fill="#dcebf6" stroke="#3b607e" stroke-width="1.2"/>
+            <ellipse cx="126" cy="50" rx="8" ry="6" fill="#2c475c" stroke="#f0f8ff" stroke-width="1"/>
+            <ellipse cx="154" cy="50" rx="8" ry="6" fill="#2c475c" stroke="#f0f8ff" stroke-width="1"/>
+            <rect x="172" y="39" width="16" height="22" rx="3" fill="#f0f8ff" stroke="#3b607e" stroke-width="1"/>
+            <g class="turret" data-turret="t1" data-px="68" data-py="50" style="transform-origin:68px 50px;transform:rotate(180deg)">
+              <rect x="57" y="40" width="22" height="20" rx="4" fill="#e8f3fc" stroke="#2f5270" stroke-width="1.2"/>
+              <line x1="79" y1="44" x2="103" y2="44" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="79" y1="50" x2="105" y2="50" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="79" y1="56" x2="103" y2="56" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t2" data-px="214" data-py="50" style="transform-origin:214px 50px;transform:rotate(0deg)">
+              <rect x="203" y="40" width="22" height="20" rx="4" fill="#f2f9ff" stroke="#2f5270" stroke-width="1.2"/>
+              <line x1="225" y1="44" x2="249" y2="44" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="225" y1="50" x2="251" y2="50" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="225" y1="56" x2="249" y2="56" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t3" data-px="248" data-py="50" style="transform-origin:248px 50px;transform:rotate(0deg)">
+              <rect x="237" y="40" width="22" height="20" rx="4" fill="#e8f3fc" stroke="#2f5270" stroke-width="1.2"/>
+              <line x1="259" y1="44" x2="283" y2="44" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="259" y1="50" x2="285" y2="50" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="259" y1="56" x2="283" y2="56" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
+          `;
+          break;
+
+        /* ── IJN: IJN Tone — Bright Silver-Steel Cruiser, All 4 Turrets Forward (3 slots) ── */
+        case "tone":
+          inner = `
+            <path d="M12,32 Q26,22 96,22 L212,22 Q264,26 294,50 Q264,74 212,78 L96,78 Q26,78 12,68 Q7,50 12,32 Z" fill="#526266" stroke="#f2f7f5" stroke-width="1.8"/>
+            <path d="M18,35 Q30,27 96,27 L210,27 Q256,31 282,50 Q256,69 210,73 L96,73 Q30,73 18,65 Z" fill="#9eb0ad" stroke="#e4eeec" stroke-width="1.1"/>
+            <rect x="18" y="34" width="76" height="32" rx="2" fill="#6f8778" stroke="#f0f7f0" stroke-width="1.2"/>
+            <line x1="24" y1="40" x2="88" y2="40" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <line x1="24" y1="60" x2="88" y2="60" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <line x1="56" y1="34" x2="56" y2="66" stroke="#e0ebe0" stroke-width="1.2"/>
+            <g transform="translate(38,50) scale(0.66)"><path d="M11,0 L-9,0 M1,-11 L1,11" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/><circle cx="1" cy="-5" r="1.8" fill="#ef3c30"/><circle cx="1" cy="5" r="1.8" fill="#ef3c30"/></g>
+            <rect x="98" y="37" width="46" height="26" rx="4" fill="#e6eeec" stroke="#3c484a" stroke-width="1.2"/>
+            <ellipse cx="110" cy="50" rx="8" ry="6" fill="#2e383a" stroke="#f0f6f4" stroke-width="1"/>
+            <rect x="124" y="40" width="16" height="20" rx="3" fill="#f4f9f7" stroke="#3c484a" stroke-width="1"/>
+            <g class="turret" data-turret="t1" data-px="160" data-py="50" style="transform-origin:160px 50px;transform:rotate(0deg)">
+              <rect x="151" y="42" width="18" height="16" rx="3" fill="#e8efed" stroke="#384446" stroke-width="1.1"/>
+              <line x1="169" y1="47" x2="188" y2="47" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="169" y1="53" x2="188" y2="53" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t2" data-px="188" data-py="50" style="transform-origin:188px 50px;transform:rotate(0deg)">
+              <rect x="179" y="42" width="18" height="16" rx="3" fill="#f4f9f7" stroke="#384446" stroke-width="1.1"/>
+              <line x1="197" y1="47" x2="216" y2="47" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="197" y1="53" x2="216" y2="53" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t3" data-px="218" data-py="50" style="transform-origin:218px 50px;transform:rotate(0deg)">
+              <rect x="209" y="42" width="18" height="16" rx="3" fill="#e8efed" stroke="#384446" stroke-width="1.1"/>
+              <line x1="227" y1="47" x2="246" y2="47" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="227" y1="53" x2="246" y2="53" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t4" data-px="248" data-py="50" style="transform-origin:248px 50px;transform:rotate(0deg)">
+              <rect x="239" y="42" width="18" height="16" rx="3" fill="#f0f5f3" stroke="#384446" stroke-width="1.1"/>
+              <line x1="257" y1="47" x2="276" y2="47" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="257" y1="53" x2="276" y2="53" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+          `;
+          break;
+
+        /* ── USN: USS Darter (SS-227) — Bright Steel-Blue Fleet Submarine (3 slots) ── */
+        case "ss227":
+          inner = `
+            <rect x="22" y="25" width="14" height="50" rx="3" fill="#6390b2" stroke="#eef8ff" stroke-width="1.1"/>
+            <rect x="236" y="28" width="14" height="44" rx="3" fill="#6390b2" stroke="#eef8ff" stroke-width="1.1"/>
+            <path d="M12,50 Q28,31 112,31 L204,31 Q268,31 292,50 Q268,69 204,69 L112,69 Q28,69 12,50 Z" fill="#4f7c9e" stroke="#eaf6ff" stroke-width="1.8"/>
+            <path d="M26,50 Q42,40 112,40 L204,40 Q258,40 278,50 Q258,60 204,60 L112,60 Q42,60 26,50 Z" fill="#9bc2de" stroke="#e4f4ff" stroke-width="1.1"/>
+            <path d="M124,42 L176,42 Q188,50 176,58 L124,58 Q116,50 124,42 Z" fill="#eaf5fc" stroke="#2c5370" stroke-width="1.3"/>
+            <circle cx="152" cy="50" r="3.5" fill="#2c5370" stroke="#ffffff" stroke-width="1"/>
+            <circle cx="164" cy="50" r="2.2" fill="#4cb8ff"/>
+            <circle cx="204" cy="50" r="4.5" fill="#eef8ff" stroke="#2c5370" stroke-width="1"/>
+            <line x1="208" y1="50" x2="219" y2="50" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="274" y1="45" x2="288" y2="47" stroke="#ffffff" stroke-width="1.3"/>
+            <line x1="274" y1="55" x2="288" y2="53" stroke="#ffffff" stroke-width="1.3"/>
+          `;
+          break;
+
+        /* ── IJN: IJN I-56 — Bright Silver-Steel Cruiser Submarine (3 slots) ── */
+        case "i56":
+          inner = `
+            <rect x="20" y="24" width="16" height="52" rx="3" fill="#677c75" stroke="#f0f7f4" stroke-width="1.1"/>
+            <rect x="236" y="27" width="15" height="46" rx="3" fill="#677c75" stroke="#f0f7f4" stroke-width="1.1"/>
+            <path d="M12,50 Q30,30 112,30 L204,30 Q268,30 293,50 Q268,70 204,70 L112,70 Q30,70 12,50 Z" fill="#51665e" stroke="#f2f7f4" stroke-width="1.8"/>
+            <path d="M26,50 Q44,39 112,39 L204,39 Q256,39 278,50 Q256,61 204,61 L112,61 Q44,61 26,50 Z" fill="#9fb5ac" stroke="#e8f2ee" stroke-width="1.1"/>
+            <path d="M114,41 L194,41 Q208,50 194,59 L114,59 Q106,50 114,41 Z" fill="#e9f0ed" stroke="#364741" stroke-width="1.3"/>
+            <rect x="166" y="45" width="22" height="10" rx="2" fill="#465851" stroke="#f0f7f4" stroke-width="0.9"/>
+            <circle cx="136" cy="50" r="3.5" fill="#2d3b36" stroke="#ffffff" stroke-width="0.9"/>
+            <circle cx="149" cy="50" r="3.3" fill="#ef3c30"/>
+            <circle cx="88" cy="50" r="4.5" fill="#f0f7f4" stroke="#364741" stroke-width="1"/>
+            <line x1="84" y1="50" x2="73" y2="50" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+          `;
+          break;
+
+        /* ── USN: USS Johnston (DD-557) — Bright White-Steel Fletcher Destroyer (2 slots) ── */
+        case "dd557":
+          inner = `
+            <path d="M10,36 Q24,26 78,26 L132,26 Q172,30 194,50 Q172,70 132,74 L78,74 Q24,74 10,64 Q6,50 10,36 Z" fill="#476e8f" stroke="#eaf6ff" stroke-width="1.8"/>
+            <path d="M16,39 Q28,31 78,31 L130,31 Q164,34 182,50 Q164,66 130,69 L78,69 Q28,69 16,61 Z" fill="#9bc0dc" stroke="#e4f4ff" stroke-width="1.1"/>
+            <rect x="66" y="38" width="66" height="24" rx="4" fill="#dfeff9" stroke="#345b7a" stroke-width="1.2"/>
+            <ellipse cx="78" cy="50" rx="6.5" ry="5" fill="#28465e" stroke="#f0f8ff" stroke-width="0.9"/>
+            <ellipse cx="99" cy="50" rx="6.5" ry="5" fill="#28465e" stroke="#f0f8ff" stroke-width="0.9"/>
+            <rect x="114" y="41" width="14" height="18" rx="3" fill="#f4faff" stroke="#345b7a" stroke-width="1"/>
+            <g class="turret" data-turret="t1" data-px="42" data-py="50" style="transform-origin:42px 50px;transform:rotate(180deg)">
+              <rect x="34" y="42" width="16" height="16" rx="3" fill="#eef7ff" stroke="#2d5270" stroke-width="1.2"/>
+              <line x1="50" y1="50" x2="70" y2="50" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t2" data-px="148" data-py="50" style="transform-origin:148px 50px;transform:rotate(0deg)">
+              <rect x="140" y="42" width="16" height="16" rx="3" fill="#eef7ff" stroke="#2d5270" stroke-width="1.2"/>
+              <line x1="156" y1="50" x2="177" y2="50" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+            </g>
+          `;
+          break;
+
+        /* ── IJN: IJN Yukikaze — Bright Silver-Steel Kagerō Destroyer (2 slots) ── */
+        case "yukikaze":
+          inner = `
+            <path d="M10,36 Q24,26 76,26 L132,26 Q172,30 194,50 Q172,70 132,74 L76,74 Q24,74 10,64 Q6,50 10,36 Z" fill="#526266" stroke="#f2f7f5" stroke-width="1.8"/>
+            <path d="M16,39 Q28,31 76,31 L130,31 Q164,34 182,50 Q164,66 130,69 L76,69 Q28,69 16,61 Z" fill="#a2b3b0" stroke="#e8f2ef" stroke-width="1.1"/>
+            <rect x="64" y="38" width="66" height="24" rx="4" fill="#e6eeec" stroke="#3a4749" stroke-width="1.2"/>
+            <ellipse cx="78" cy="50" rx="6.5" ry="5" fill="#2d383a" stroke="#f2f7f5" stroke-width="0.9"/>
+            <ellipse cx="99" cy="50" rx="6.5" ry="5" fill="#2d383a" stroke="#f2f7f5" stroke-width="0.9"/>
+            <rect x="114" y="41" width="14" height="18" rx="3" fill="#f5faf8" stroke="#3a4749" stroke-width="1"/>
+            <g class="turret" data-turret="t1" data-px="42" data-py="50" style="transform-origin:42px 50px;transform:rotate(180deg)">
+              <rect x="34" y="42" width="16" height="16" rx="3" fill="#eef4f2" stroke="#384446" stroke-width="1.2"/>
+              <line x1="50" y1="47.5" x2="68" y2="47.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="50" y1="52.5" x2="68" y2="52.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+            <g class="turret" data-turret="t2" data-px="148" data-py="50" style="transform-origin:148px 50px;transform:rotate(0deg)">
+              <rect x="140" y="42" width="16" height="16" rx="3" fill="#eef4f2" stroke="#384446" stroke-width="1.2"/>
+              <line x1="156" y1="47.5" x2="175" y2="47.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="156" y1="52.5" x2="175" y2="52.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+          `;
+          break;
+      }
+
+      return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="${ship.name}">${inner}</svg>`;
+    }
+
+    /* =========================================================================
+     * 3. WEB AUDIO SYNTHESIZER (No external audio files)
+     * ========================================================================= */
+    const AUDIO = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!enabled) return null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+        }
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function noiseBuffer(duration) {
+        const c = ensureCtx();
+        if (!c) return null;
+        const len = Math.floor(c.sampleRate * duration);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        return buf;
+      }
+
+      return {
+        isEnabled: () => enabled,
+        toggle() {
+          enabled = !enabled;
+          if (enabled) ensureCtx();
+          return enabled;
+        },
+        click() {
+          const c = ensureCtx();
+          if (!c) return;
+          const o = c.createOscillator();
+          const g = c.createGain();
+          o.type = "triangle";
+          o.frequency.setValueAtTime(660, c.currentTime);
+          o.frequency.exponentialRampToValueAtTime(280, c.currentTime + 0.045);
+          g.gain.setValueAtTime(0.06, c.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.05);
+          o.connect(g).connect(c.destination);
+          o.start();
+          o.stop(c.currentTime + 0.055);
+        },
+        sonarPing(pitch = 1120) {
+          const c = ensureCtx();
+          if (!c) return;
+          const o = c.createOscillator();
+          const g = c.createGain();
+          o.type = "sine";
+          o.frequency.setValueAtTime(pitch, c.currentTime);
+          o.frequency.exponentialRampToValueAtTime(pitch * 0.96, c.currentTime + 0.45);
+          g.gain.setValueAtTime(0.001, c.currentTime);
+          g.gain.linearRampToValueAtTime(0.075, c.currentTime + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.5);
+          o.connect(g).connect(c.destination);
+          o.start();
+          o.stop(c.currentTime + 0.52);
+        },
+        cannon(heavy = false) {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          const dur = heavy ? 0.52 : 0.24;
+          const buf = noiseBuffer(dur);
+          if (buf) {
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const filter = c.createBiquadFilter();
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(heavy ? 480 : 950, t);
+            filter.frequency.exponentialRampToValueAtTime(90, t + dur);
+            const g = c.createGain();
+            g.gain.setValueAtTime(heavy ? 0.24 : 0.11, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(filter).connect(g).connect(c.destination);
+            src.start(t);
+          }
+          const o = c.createOscillator();
+          const og = c.createGain();
+          o.type = "sine";
+          o.frequency.setValueAtTime(heavy ? 115 : 180, t);
+          o.frequency.exponentialRampToValueAtTime(34, t + (heavy ? 0.35 : 0.16));
+          og.gain.setValueAtTime(heavy ? 0.22 : 0.08, t);
+          og.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.38 : 0.18));
+          o.connect(og).connect(c.destination);
+          o.start(t);
+          o.stop(t + 0.4);
+        },
+        torpedoLaunch() {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          const buf = noiseBuffer(0.32);
+          if (buf) {
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const f = c.createBiquadFilter();
+            f.type = "bandpass";
+            f.frequency.setValueAtTime(700, t);
+            f.frequency.exponentialRampToValueAtTime(220, t + 0.3);
+            const g = c.createGain();
+            g.gain.setValueAtTime(0.11, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+            src.connect(f).connect(g).connect(c.destination);
+            src.start(t);
+          }
+          this.sonarPing(1480);
+        },
+        planesLaunch() {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          const o = c.createOscillator();
+          const g = c.createGain();
+          o.type = "sawtooth";
+          o.frequency.setValueAtTime(120, t);
+          o.frequency.linearRampToValueAtTime(175, t + 0.45);
+          o.frequency.linearRampToValueAtTime(95, t + 1.0);
+          const f = c.createBiquadFilter();
+          f.type = "lowpass";
+          f.frequency.value = 340;
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.045, t + 0.25);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
+          o.connect(f).connect(g).connect(c.destination);
+          o.start(t);
+          o.stop(t + 1.08);
+        },
+        explosion(big = false) {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          const dur = big ? 0.65 : 0.38;
+          const buf = noiseBuffer(dur);
+          if (buf) {
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const f = c.createBiquadFilter();
+            f.type = "lowpass";
+            f.frequency.setValueAtTime(big ? 1100 : 850, t);
+            f.frequency.exponentialRampToValueAtTime(75, t + dur);
+            const g = c.createGain();
+            g.gain.setValueAtTime(big ? 0.26 : 0.16, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(f).connect(g).connect(c.destination);
+            src.start(t);
+          }
+        },
+        splash() {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          const buf = noiseBuffer(0.26);
+          if (buf) {
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const f = c.createBiquadFilter();
+            f.type = "bandpass";
+            f.frequency.setValueAtTime(1600, t);
+            f.frequency.exponentialRampToValueAtTime(420, t + 0.25);
+            const g = c.createGain();
+            g.gain.setValueAtTime(0.09, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+            src.connect(f).connect(g).connect(c.destination);
+            src.start(t);
+          }
+        },
+        revealChime() {
+          this.sonarPing(880);
+          setTimeout(() => this.sonarPing(1320), 110);
+        },
+        sinkHorn() {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          [110, 146.8].forEach((freq) => {
+            const o = c.createOscillator();
+            const g = c.createGain();
+            o.type = "sawtooth";
+            o.frequency.setValueAtTime(freq, t);
+            o.frequency.exponentialRampToValueAtTime(freq * 0.92, t + 0.7);
+            const f = c.createBiquadFilter();
+            f.type = "lowpass";
+            f.frequency.value = 320;
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.06, t + 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+            o.connect(f).connect(g).connect(c.destination);
+            o.start(t);
+            o.stop(t + 0.78);
+          });
+        },
+        victoryChord() {
+          const c = ensureCtx();
+          if (!c) return;
+          const t = c.currentTime;
+          [261.6, 329.6, 392.0, 523.2].forEach((freq, i) => {
+            const o = c.createOscillator();
+            const g = c.createGain();
+            o.type = "triangle";
+            o.frequency.value = freq;
+            g.gain.setValueAtTime(0.001, t + i * 0.08);
+            g.gain.linearRampToValueAtTime(0.075, t + i * 0.08 + 0.05);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
+            o.connect(g).connect(c.destination);
+            o.start(t + i * 0.08);
+            o.stop(t + 1.2);
+          });
+        }
+      };
+    })();
+
+    /* =========================================================================
+     * 4. PURE DECOUPLED GAME ENGINE (WebRTC / Firebase Ready)
+     *    commitTurn(usnAction, ijnAction) operates purely on canonical state
+     *    with escrow damage & mutual simultaneous resolution.
+     * ========================================================================= */
+    function shipCells(ship) {
+      const cells = [];
+      for (let i = 0; i < ship.size; i++) {
+        cells.push({
+          r: ship.r + (ship.dir === "v" ? i : 0),
+          c: ship.c + (ship.dir === "h" ? i : 0)
+        });
+      }
+      return cells;
+    }
+
+    function getShipHP(ship) {
+      return ship.size - ship.hits.length;
+    }
+
+    function getShipUndamagedCells(ship) {
+      const hitSet = new Set(ship.hits);
+      return shipCells(ship).filter((pt) => !hitSet.has(cellKey(pt.r, pt.c)));
+    }
+
+    function canPlaceShip(fleet, targetShipId, r, c, dir, size) {
+      const occupied = new Set();
+      for (const s of fleet) {
+        if (s.id === targetShipId) continue;
+        for (const pt of shipCells(s)) occupied.add(cellKey(pt.r, pt.c));
+      }
+      for (let i = 0; i < size; i++) {
+        const rr = r + (dir === "v" ? i : 0);
+        const cc = c + (dir === "h" ? i : 0);
+        if (rr < 0 || rr >= GRID_SIZE || cc < 0 || cc >= GRID_SIZE) return false;
+        if (occupied.has(cellKey(rr, cc))) return false;
+      }
+      return true;
+    }
+
+    function generateRandomFleet(faction) {
+      const defs = FLEET_DEFS[faction];
+      const placed = [];
+      for (const def of defs) {
+        let ok = false;
+        for (let tries = 0; tries < 400; tries++) {
+          const dir = Math.random() < 0.5 ? "h" : "v";
+          const maxR = dir === "v" ? GRID_SIZE - def.size : GRID_SIZE - 1;
+          const maxC = dir === "h" ? GRID_SIZE - def.size : GRID_SIZE - 1;
+          const r = Math.floor(Math.random() * (maxR + 1));
+          const c = Math.floor(Math.random() * (maxC + 1));
+          if (canPlaceShip(placed, null, r, c, dir, def.size)) {
+            placed.push({
+              ...def,
+              faction,
+              r,
+              c,
+              dir,
+              hits: [],       // array of "r,c" hit keys
+              revealed: false, // permanently revealed when firing Salvo
+              sunk: false
+            });
+            ok = true;
+            break;
+          }
+        }
+        if (!ok) return generateRandomFleet(faction);
+      }
+      return placed;
+    }
+
+    function cloneState(st) {
+      return {
+        phase: st.phase,
+        turn: st.turn,
+        winner: st.winner,
+        fleets: {
+          usn: st.fleets.usn.map((s) => ({ ...s, hits: [...s.hits] })),
+          ijn: st.fleets.ijn.map((s) => ({ ...s, hits: [...s.hits] }))
+        },
+        shots: {
+          // shots fired BY usn ONTO ijn grid
+          usn: { ...st.shots.usn },
+          // shots fired BY ijn ONTO usn grid
+          ijn: { ...st.shots.ijn }
+        },
+        stats: { ...st.stats },
+        log: st.log.slice()
+      };
+    }
+
+    function createInitialState() {
+      return {
+        phase: "setup", // 'setup' | 'planning' | 'resolving' | 'gameover'
+        turn: 1,
+        winner: null,   // 'usn' | 'ijn' | 'draw' | null
+        fleets: {
+          usn: generateRandomFleet("usn"),
+          ijn: generateRandomFleet("ijn")
+        },
+        shots: {
+          usn: {}, // "r,c" => "hit" | "miss"
+          ijn: {}
+        },
+        stats: {
+          usnShots: 0,
+          usnHits: 0,
+          ijnShots: 0,
+          ijnHits: 0,
+          usnSalvos: 0,
+          ijnSalvos: 0
+        },
+        log: []
+      };
+    }
+
+    function findShipAt(fleet, r, c) {
+      for (const s of fleet) {
+        if (shipCells(s).some((pt) => pt.r === r && pt.c === c)) return s;
+      }
+      return null;
+    }
+
+    function getAvailableTargets(shotsMap) {
+      const list = [];
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          if (!shotsMap[cellKey(r, c)]) list.push({ r, c });
+        }
+      }
+      return list;
+    }
+
+    function validateAction(st, side, action) {
+      if (!action || !Array.isArray(action.targets)) return false;
+      const availableCount = getAvailableTargets(st.shots[side]).length;
+      if (availableCount === 0) return action.targets.length === 0;
+
+      const seen = new Set();
+      for (const pt of action.targets) {
+        if (pt.r < 0 || pt.r >= GRID_SIZE || pt.c < 0 || pt.c >= GRID_SIZE) return false;
+        const k = cellKey(pt.r, pt.c);
+        if (seen.has(k) || st.shots[side][k]) return false;
+        seen.add(k);
+      }
+
+      if (action.type === "normal") {
+        return action.targets.length === 1;
+      }
+      if (action.type === "salvo") {
+        const ship = st.fleets[side].find((s) => s.id === action.shipId);
+        if (!ship || ship.sunk) return false;
+        const required = Math.min(getShipHP(ship), availableCount);
+        return action.targets.length === required && required >= 1;
+      }
+      return false;
+    }
+
+    /**
+     * Pure simultaneous turn resolver.
+     * Mutates nothing outside its returned nextState — pluggable directly into
+     * WebRTC DataChannel or Firebase Firestore turn-escrow sync later.
+     */
+    function resolveTurnEscrow(currentState, usnAction, ijnAction) {
+      const next = cloneState(currentState);
+
+      // Snapshot pre-resolution HP (mutual firing rule: shells already in the air!)
+      const usnShooter = usnAction.type === "salvo"
+        ? next.fleets.usn.find((s) => s.id === usnAction.shipId)
+        : next.fleets.usn.find((s) => !s.sunk && s.weapon !== "carrier") || next.fleets.usn.find((s) => !s.sunk);
+
+      const ijnShooter = ijnAction.type === "salvo"
+        ? next.fleets.ijn.find((s) => s.id === ijnAction.shipId)
+        : next.fleets.ijn.find((s) => !s.sunk && s.weapon !== "carrier") || next.fleets.ijn.find((s) => !s.sunk);
+
+      const resolution = {
+        turn: currentState.turn,
+        usn: {
+          action: usnAction,
+          shooterId: usnShooter ? usnShooter.id : null,
+          shooterName: usnShooter ? usnShooter.name : "Task Force",
+          weapon: usnShooter ? usnShooter.weapon : "cruiser",
+          impacts: [],
+          revealedShipId: null,
+          newlyRevealed: false,
+          sunkShips: []
+        },
+        ijn: {
+          action: ijnAction,
+          shooterId: ijnShooter ? ijnShooter.id : null,
+          shooterName: ijnShooter ? ijnShooter.name : "IJN Force",
+          weapon: ijnShooter ? ijnShooter.weapon : "cruiser",
+          impacts: [],
+          revealedShipId: null,
+          newlyRevealed: false,
+          sunkShips: []
+        },
+        winner: null
+      };
+
+      // Step 1: Reveal ships that fire a Salvo (both sides simultaneously)
+      if (usnAction.type === "salvo" && usnShooter) {
+        resolution.usn.revealedShipId = usnShooter.id;
+        resolution.usn.newlyRevealed = !usnShooter.revealed;
+        usnShooter.revealed = true;
+        next.stats.usnSalvos++;
+      }
+      if (ijnAction.type === "salvo" && ijnShooter) {
+        resolution.ijn.revealedShipId = ijnShooter.id;
+        resolution.ijn.newlyRevealed = !ijnShooter.revealed;
+        ijnShooter.revealed = true;
+        next.stats.ijnSalvos++;
+      }
+
+      // Step 2: Resolve USN outgoing shots against IJN fleet (from escrow)
+      for (const pt of usnAction.targets) {
+        const k = cellKey(pt.r, pt.c);
+        const hitShip = findShipAt(next.fleets.ijn, pt.r, pt.c);
+        next.stats.usnShots++;
+        if (hitShip) {
+          next.shots.usn[k] = "hit";
+          if (!hitShip.hits.includes(k)) hitShip.hits.push(k);
+          next.stats.usnHits++;
+          let justSunk = false;
+          if (!hitShip.sunk && hitShip.hits.length >= hitShip.size) {
+            hitShip.sunk = true;
+            hitShip.revealed = true;
+            justSunk = true;
+            resolution.usn.sunkShips.push({ id: hitShip.id, name: hitShip.name });
+          }
+          resolution.usn.impacts.push({ r: pt.r, c: pt.c, result: "hit", shipId: hitShip.id, shipName: hitShip.name, justSunk });
+        } else {
+          next.shots.usn[k] = "miss";
+          resolution.usn.impacts.push({ r: pt.r, c: pt.c, result: "miss", shipId: null, shipName: null, justSunk: false });
+        }
+      }
+
+      // Step 3: Resolve IJN incoming shots against USN fleet (simultaneously from escrow!)
+      for (const pt of ijnAction.targets) {
+        const k = cellKey(pt.r, pt.c);
+        const hitShip = findShipAt(next.fleets.usn, pt.r, pt.c);
+        next.stats.ijnShots++;
+        if (hitShip) {
+          next.shots.ijn[k] = "hit";
+          if (!hitShip.hits.includes(k)) hitShip.hits.push(k);
+          next.stats.ijnHits++;
+          let justSunk = false;
+          if (!hitShip.sunk && hitShip.hits.length >= hitShip.size) {
+            hitShip.sunk = true;
+            hitShip.revealed = true;
+            justSunk = true;
+            resolution.ijn.sunkShips.push({ id: hitShip.id, name: hitShip.name });
+          }
+          resolution.ijn.impacts.push({ r: pt.r, c: pt.c, result: "hit", shipId: hitShip.id, shipName: hitShip.name, justSunk });
+        } else {
+          next.shots.ijn[k] = "miss";
+          resolution.ijn.impacts.push({ r: pt.r, c: pt.c, result: "miss", shipId: null, shipName: null, justSunk: false });
+        }
+      }
+
+      // Step 4: Evaluate win condition (including Mutual Annihilation Draw!)
+      const usnAlive = next.fleets.usn.some((s) => !s.sunk);
+      const ijnAlive = next.fleets.ijn.some((s) => !s.sunk);
+
+      if (!usnAlive && !ijnAlive) {
+        next.winner = "draw";
+        next.phase = "gameover";
+      } else if (!ijnAlive) {
+        next.winner = "usn";
+        next.phase = "gameover";
+      } else if (!usnAlive) {
+        next.winner = "ijn";
+        next.phase = "gameover";
+      } else {
+        next.turn += 1;
+        next.phase = "planning";
+      }
+      resolution.winner = next.winner;
+
+      return { nextState: next, resolution };
+    }
+
+    /* =========================================================================
+     * 5. SMART SIMULTANEOUS AI COMMANDER (IJN Fleet)
+     *    - Checkerboard (parity) density probing
+     *    - Orthogonal line-following targeting on hits
+     *    - Wounded Salvo Dump (2+ intact cells on damaged IJN ship)
+     *    - Tactical Crippling (Size - 1 retaliation on revealed USN ships)
+     * ========================================================================= */
+    function computeIJNAction(st) {
+      const ijnShots = st.shots.ijn;
+      const available = getAvailableTargets(ijnShots);
+      if (available.length === 0) return { type: "normal", shipId: null, targets: [] };
+
+      const availSet = new Set(available.map((p) => cellKey(p.r, p.c)));
+      const survivingIJN = st.fleets.ijn.filter((s) => !s.sunk);
+
+      // Build hit list belonging to UNSUNK USN ships
+      const unsunkHitCells = [];
+      for (const s of st.fleets.usn) {
+        if (s.sunk) continue;
+        for (const k of s.hits) unsunkHitCells.push(parseKey(k));
+      }
+      const unsunkHitSet = new Set(unsunkHitCells.map((p) => cellKey(p.r, p.c)));
+
+      // Helper: pick best N target cells prioritizing revealed USN undamaged > orthogonal > checkerboard
+      function pickSmartTargets(count, priorityCells = []) {
+        const picked = [];
+        const used = new Set();
+        const tryAdd = (pt) => {
+          if (picked.length >= count) return;
+          const k = cellKey(pt.r, pt.c);
+          if (used.has(k) || !availSet.has(k)) return;
+          used.add(k);
+          picked.push({ r: pt.r, c: pt.c });
+        };
+
+        // 1. Explicit priority cells (e.g. revealed ship crippling shots)
+        for (const pt of priorityCells) tryAdd(pt);
+
+        // 2. Other revealed, unsunk USN ships (undamaged cells)
+        const otherRevealed = st.fleets.usn
+          .filter((s) => s.revealed && !s.sunk)
+          .sort((a, b) => getShipHP(b) - getShipHP(a));
+        for (const s of otherRevealed) {
+          for (const pt of getShipUndamagedCells(s)) tryAdd(pt);
+        }
+
+        // 3. Orthogonal line-extension & neighbor hunt for unsunk hits
+        const lineCandidates = [];
+        const orthoCandidates = [];
+        for (const h of unsunkHitCells) {
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+          for (const [dr, dc] of dirs) {
+            const nr = h.r + dr, nc = h.c + dc;
+            if (nr < 0 || nr >= GRID_SIZE || nc < 0 || nc >= GRID_SIZE) continue;
+            const nk = cellKey(nr, nc);
+            if (!availSet.has(nk)) continue;
+            // If opposite side is ALSO an unsunk hit, this cell extends a live line!
+            const or = h.r - dr, oc = h.c - dc;
+            if (or >= 0 && or < GRID_SIZE && oc >= 0 && oc < GRID_SIZE && unsunkHitSet.has(cellKey(or, oc))) {
+              lineCandidates.push({ r: nr, c: nc });
+            } else {
+              orthoCandidates.push({ r: nr, c: nc });
+            }
+          }
+        }
+        shuffle(lineCandidates);
+        shuffle(orthoCandidates);
+        for (const pt of lineCandidates) tryAdd(pt);
+        for (const pt of orthoCandidates) tryAdd(pt);
+
+        // 4. Checkerboard parity cells weighted by open-water neighbor score
+        const parity = available.filter((p) => (p.r + p.c) % 2 === 0);
+        const nonParity = available.filter((p) => (p.r + p.c) % 2 !== 0);
+        const scoreCell = (p) => {
+          let score = Math.random() * 0.6;
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = p.r + dr, nc = p.c + dc;
+            if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && !ijnShots[cellKey(nr, nc)]) {
+              score += 1;
+            }
+          }
+          // Subtle center preference for larger ships
+          const distCenter = Math.abs(p.r - 4.5) + Math.abs(p.c - 4.5);
+          score += (9 - distCenter) * 0.08;
+          return score;
+        };
+        parity.sort((a, b) => scoreCell(b) - scoreCell(a));
+        nonParity.sort((a, b) => scoreCell(b) - scoreCell(a));
+        for (const pt of parity) tryAdd(pt);
+        for (const pt of nonParity) tryAdd(pt);
+
+        return picked;
+      }
+
+      function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+      }
+
+      // ── PRIORITY 1: TACTICAL CRIPPLING (Size - 1 Retaliation) on revealed USN ships ──
+      const revealedThreats = st.fleets.usn
+        .filter((s) => s.revealed && !s.sunk && getShipHP(s) >= 2)
+        .sort((a, b) => getShipHP(b) - getShipHP(a));
+
+      if (revealedThreats.length > 0) {
+        const threat = revealedThreats[0];
+        const threatUndamaged = getShipUndamagedCells(threat);
+        const needToCripple = threatUndamaged.length - 1; // Leave at 1 HP to neutralize Salvo power
+
+        if (needToCripple >= 2) {
+          // Prefer exact match (HP === needToCripple), weighting already-revealed & wounded IJN ships first
+          const exactCandidates = survivingIJN
+            .filter((s) => getShipHP(s) === needToCripple)
+            .sort((a, b) => {
+              const score = (s) => (s.revealed ? 10 : 0) + (s.hits.length > 0 ? 5 : 0);
+              return score(b) - score(a);
+            });
+
+          if (exactCandidates.length > 0) {
+            const shooter = exactCandidates[0];
+            const shotCount = Math.min(getShipHP(shooter), available.length);
+            const crippleTargets = threatUndamaged.slice(0, needToCripple);
+            return {
+              type: "salvo",
+              shipId: shooter.id,
+              targets: pickSmartTargets(shotCount, crippleTargets)
+            };
+          }
+
+          // Fallback: an already-revealed or wounded ship with HP >= needToCripple
+          const overCandidates = survivingIJN
+            .filter((s) => getShipHP(s) > needToCripple && (s.revealed || s.hits.length > 0))
+            .sort((a, b) => getShipHP(a) - getShipHP(b));
+
+          if (overCandidates.length > 0) {
+            const shooter = overCandidates[0];
+            const shotCount = Math.min(getShipHP(shooter), available.length);
+            const crippleTargets = threatUndamaged.slice(0, needToCripple);
+            return {
+              type: "salvo",
+              shipId: shooter.id,
+              targets: pickSmartTargets(shotCount, crippleTargets)
+            };
+          }
+
+          // Second fallback: commit an intact ship with smallest excess HP if threat is huge (3-4+ shots)
+          if (needToCripple >= 3) {
+            const intactOvers = survivingIJN
+              .filter((s) => getShipHP(s) >= needToCripple)
+              .sort((a, b) => getShipHP(a) - getShipHP(b));
+            if (intactOvers.length > 0) {
+              const shooter = intactOvers[0];
+              const shotCount = Math.min(getShipHP(shooter), available.length);
+              const crippleTargets = threatUndamaged.slice(0, needToCripple);
+              return {
+                type: "salvo",
+                shipId: shooter.id,
+                targets: pickSmartTargets(shotCount, crippleTargets)
+              };
+            }
+          }
+        }
+      }
+
+      // ── PRIORITY 2: WOUNDED SALVO DUMP (or already-revealed ship firing Salvo freely) ──
+      const woundedSalvoCandidates = survivingIJN
+        .filter((s) => s.hits.length > 0 && getShipHP(s) >= 2)
+        .sort((a, b) => getShipHP(b) - getShipHP(a));
+
+      if (woundedSalvoCandidates.length > 0) {
+        const dumpShip = woundedSalvoCandidates[0];
+        const hp = getShipHP(dumpShip);
+        // Very heavily weight dumping a salvo before a wounded ship sinks
+        const dumpChance = dumpShip.revealed ? 0.96 : (hp === 2 ? 0.92 : 0.85);
+        if (Math.random() < dumpChance) {
+          return {
+            type: "salvo",
+            shipId: dumpShip.id,
+            targets: pickSmartTargets(Math.min(hp, available.length))
+          };
+        }
+      }
+
+      // If an IJN ship is already revealed and still has 2+ HP, use it freely (no reveal downside left)
+      const revealedFree = survivingIJN
+        .filter((s) => s.revealed && getShipHP(s) >= 2)
+        .sort((a, b) => getShipHP(b) - getShipHP(a));
+
+      if (revealedFree.length > 0) {
+        const shooter = revealedFree[0];
+        return {
+          type: "salvo",
+          shipId: shooter.id,
+          targets: pickSmartTargets(Math.min(getShipHP(shooter), available.length))
+        };
+      }
+
+      // ── PRIORITY 3 & 4: NORMAL FIRE (orthogonal hunt or checkerboard parity) ──
+      return {
+        type: "normal",
+        shipId: null,
+        targets: pickSmartTargets(1)
+      };
+    }
+
+    /* =========================================================================
+     * 6. FULL-VIEWPORT SIMULTANEOUS CLASH ANIMATION ENGINE (HTML5 Canvas 2D)
+     *    - Independently rotating gun turrets
+     *    - Carriers: V-formation F6F Hellcats / A6M Zeros dropping bombs
+     *    - Battleships: Heavy AP ballistic shell arcs, muzzle flashes, screen shake
+     *    - Cruisers & Destroyers: Rapid staggered sequential shell salvos
+     *    - Submarines: Underwater white-foam torpedo wakes with bubble trails
+     * ========================================================================= */
+    const FX = (() => {
+      const canvas = document.getElementById("fxCanvas");
+      const ctx = canvas.getContext("2d");
+      let rafId = null;
+      let anims = [];
+      let particles = [];
+      let ripples = [];
+      let shakeTime = 0;
+      let shakeMag = 0;
+      let lastTs = 0;
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        canvas.style.width = `${window.innerWidth}px`;
+        canvas.style.height = `${window.innerHeight}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function triggerShake(mag, dur = 260) {
+        if (isReducedMotion()) return;
+        shakeMag = Math.max(shakeMag, mag);
+        shakeTime = Math.max(shakeTime, dur);
+      }
+
+      function spawnBurst(x, y, isHit, isBig, isSink) {
+        if (isHit) {
+          triggerShake(isSink ? 7 : (isBig ? 5 : 2.8), isSink ? 380 : 220);
+          AUDIO.explosion(isBig || isSink);
+          // Fire bloom
+          const count = isSink ? 32 : (isBig ? 24 : 16);
+          for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = (0.4 + Math.random() * 1.4) * (isBig ? 140 : 100);
+            particles.push({
+              x, y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              life: 0,
+              maxLife: 0.35 + Math.random() * 0.45,
+              r: 2 + Math.random() * (isBig ? 5.5 : 3.5),
+              color: Math.random() < 0.38 ? "#ffe79b" : (Math.random() < 0.72 ? "#ff6d3d" : "#40312c"),
+              gravity: 40
+            });
+          }
+          ripples.push({ x, y, r: 4, maxR: isBig ? 46 : 30, life: 0, maxLife: 0.55, color: "#ff9b54" });
+          if (isSink) {
+            ripples.push({ x, y, r: 6, maxR: 72, life: 0, maxLife: 0.85, color: "#ff5a43" });
+          }
+        } else {
+          AUDIO.splash();
+          for (let i = 0; i < 12; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 25 + Math.random() * 60;
+            particles.push({
+              x, y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              life: 0,
+              maxLife: 0.35 + Math.random() * 0.25,
+              r: 1.5 + Math.random() * 2.5,
+              color: "#cdeef8",
+              gravity: 20
+            });
+          }
+          ripples.push({ x, y, r: 3, maxR: 26, life: 0, maxLife: 0.55, color: "#8ee6f2" });
+          ripples.push({ x, y, r: 1, maxR: 17, life: -0.09, maxLife: 0.5, color: "#e5f9fc" });
+        }
+      }
+
+      function spawnMuzzleFlash(x, y, angle, heavy) {
+        const len = heavy ? 20 : 12;
+        for (let i = 0; i < (heavy ? 10 : 6); i++) {
+          const spread = (Math.random() - 0.5) * 0.65;
+          const spd = 40 + Math.random() * (heavy ? 120 : 75);
+          particles.push({
+            x: x + Math.cos(angle) * (len * 0.4),
+            y: y + Math.sin(angle) * (len * 0.4),
+            vx: Math.cos(angle + spread) * spd,
+            vy: Math.sin(angle + spread) * spd,
+            life: 0,
+            maxLife: 0.14 + Math.random() * 0.14,
+            r: heavy ? 4.2 : 2.6,
+            color: i % 2 === 0 ? "#fff2bf" : "#ff9b36",
+            gravity: 0
+          });
+        }
+        ripples.push({ x, y, r: 2, maxR: heavy ? 18 : 11, life: 0, maxLife: 0.18, color: "#ffd88a" });
+      }
+
+      function drawAircraft(x, y, angle, isUSN, scale = 1, alpha = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+
+        // Drop shadow offset
+        ctx.save();
+        ctx.translate(-8, 12);
+        ctx.fillStyle = "rgba(0,0,0,0.38)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 3, 0, 0, Math.PI * 2);
+        ctx.ellipse(-1, 0, 3.2, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (isUSN) {
+          // F6F Hellcat silhouette (midnight navy blue + white wing bars)
+          ctx.fillStyle = "#1f4269";
+          ctx.strokeStyle = "#8cbbe0";
+          ctx.lineWidth = 0.8;
+          // Wings
+          ctx.beginPath();
+          ctx.roundRect(-3, -15, 7, 30, 2);
+          ctx.fill();
+          ctx.stroke();
+          // Fuselage
+          ctx.beginPath();
+          ctx.ellipse(1, 0, 12, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Tailplane
+          ctx.beginPath();
+          ctx.roundRect(-11, -6, 3.5, 12, 1);
+          ctx.fill();
+          // Wing white bars
+          ctx.fillStyle = "#e8f2f8";
+          ctx.fillRect(0, -11, 2.2, 5);
+          ctx.fillRect(0, 6, 2.2, 5);
+          // Canopy glint
+          ctx.fillStyle = "#9ae3f5";
+          ctx.fillRect(-1, -1.3, 4, 2.6);
+        } else {
+          // A6M Zero silhouette (dark green + red Hinomaru roundels)
+          ctx.fillStyle = "#485c42";
+          ctx.strokeStyle = "#9fb396";
+          ctx.lineWidth = 0.8;
+          // Tapered wings
+          ctx.beginPath();
+          ctx.moveTo(4, -14);
+          ctx.lineTo(-2.5, -14);
+          ctx.lineTo(-4, 14);
+          ctx.lineTo(4, 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Fuselage
+          ctx.beginPath();
+          ctx.ellipse(1, 0, 12, 2.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Tailplane
+          ctx.beginPath();
+          ctx.roundRect(-11, -5.5, 3, 11, 1);
+          ctx.fill();
+          // Hinomaru red discs on wings
+          ctx.fillStyle = "#d1372c";
+          ctx.beginPath();
+          ctx.arc(0.5, -9, 2.6, 0, Math.PI * 2);
+          ctx.arc(0.5, 9, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Spinning propeller blur
+        ctx.strokeStyle = "rgba(230,245,255,0.75)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(13, -4.5);
+        ctx.lineTo(13, 4.5);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function step(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min((ts - lastTs) / 1000, 0.05);
+        lastTs = ts;
+
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        // Apply subtle screen shake to appShell
+        const shell = document.getElementById("appShell");
+        if (shakeTime > 0) {
+          shakeTime -= dt * 1000;
+          const fade = Math.max(0, shakeTime / 280);
+          const ox = (Math.random() - 0.5) * 2 * shakeMag * fade;
+          const oy = (Math.random() - 0.5) * 2 * shakeMag * fade;
+          shell.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0)`;
+        } else {
+          shakeMag = 0;
+          if (shell.style.transform) shell.style.transform = "";
+        }
+
+        // Update active projectiles / planes / torpedoes
+        const remainingAnims = [];
+        for (const a of anims) {
+          a.elapsed += dt;
+          if (a.elapsed < 0) {
+            remainingAnims.push(a);
+            continue;
+          }
+          if (!a.started) {
+            a.started = true;
+            if (a.onStart) a.onStart();
+          }
+          const t = Math.min(1, a.elapsed / a.duration);
+
+          if (a.kind === "shell") {
+            const arcH = a.heavy ? Math.min(95, a.dist * 0.28) : Math.min(44, a.dist * 0.14);
+            const curX = a.sx + (a.tx - a.sx) * t;
+            const curY = a.sy + (a.ty - a.sy) * t - Math.sin(t * Math.PI) * arcH;
+            const prevT = Math.max(0, t - 0.08);
+            const pX = a.sx + (a.tx - a.sx) * prevT;
+            const pY = a.sy + (a.ty - a.sy) * prevT - Math.sin(prevT * Math.PI) * arcH;
+
+            // Tracer trail
+            const grad = ctx.createLinearGradient(pX, pY, curX, curY);
+            grad.addColorStop(0, "rgba(255,140,40,0)");
+            grad.addColorStop(1, a.color);
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = a.heavy ? 4.2 : 2.6;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(pX, pY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+
+            // Glowing shell core
+            ctx.fillStyle = "#fff5c8";
+            ctx.beginPath();
+            ctx.arc(curX, curY, a.heavy ? 3.8 : 2.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Occasional smoke puff behind heavy shell
+            if (a.heavy && Math.random() < 0.55) {
+              particles.push({
+                x: curX, y: curY, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10,
+                life: 0, maxLife: 0.28, r: 2.5, color: "rgba(180,205,220,0.4)", gravity: 0
+              });
+            }
+          } else if (a.kind === "torpedo") {
+            const curX = a.sx + (a.tx - a.sx) * t;
+            const curY = a.sy + (a.ty - a.sy) * t;
+            const ang = Math.atan2(a.ty - a.sy, a.tx - a.sx);
+
+            // Underwater white-foam wake ribbon
+            const wakeLen = Math.min(a.dist * t, 90);
+            const wx = curX - Math.cos(ang) * wakeLen;
+            const wy = curY - Math.sin(ang) * wakeLen;
+            const grad = ctx.createLinearGradient(wx, wy, curX, curY);
+            grad.addColorStop(0, "rgba(180, 240, 252, 0)");
+            grad.addColorStop(0.7, "rgba(200, 248, 255, 0.65)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0.95)");
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 4.5;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+
+            // Bubble particles
+            if (Math.random() < 0.72) {
+              particles.push({
+                x: curX + (Math.random() - 0.5) * 6,
+                y: curY + (Math.random() - 0.5) * 6,
+                vx: (Math.random() - 0.5) * 14,
+                vy: (Math.random() - 0.5) * 14,
+                life: 0,
+                maxLife: 0.35 + Math.random() * 0.25,
+                r: 1.5 + Math.random() * 2.2,
+                color: "rgba(210, 248, 255, 0.7)",
+                gravity: 0
+              });
+            }
+
+            // Torpedo metallic head dot
+            ctx.fillStyle = "#e8f8fc";
+            ctx.beginPath();
+            ctx.arc(curX, curY, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (a.kind === "airstrike") {
+            // 3-plane V-formation flying from origin over target and exiting past it
+            const extX = a.tx + (a.tx - a.sx) * 0.35;
+            const extY = a.ty + (a.ty - a.sy) * 0.35;
+            const curX = a.sx + (extX - a.sx) * t;
+            const curY = a.sy + (extY - a.sy) * t;
+            const ang = Math.atan2(extY - a.sy, extX - a.sx);
+            const perpX = -Math.sin(ang);
+            const perpY = Math.cos(ang);
+
+            // Bomb drop check when passing ~74% (directly over target cell!)
+            if (!a.dropped && t >= 0.74) {
+              a.dropped = true;
+              if (a.onDrop) a.onDrop();
+            }
+
+            // Subtle alpha fade out near exit
+            const alpha = t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.15) : Math.min(1, t / 0.12);
+            const diveScale = t > 0.55 && t < 0.8 ? 0.92 : 1.05;
+
+            // Lead plane + 2 wingmen in V-formation
+            drawAircraft(curX, curY, ang, a.isUSN, diveScale, alpha);
+            drawAircraft(
+              curX - Math.cos(ang) * 18 + perpX * 22,
+              curY - Math.sin(ang) * 18 + perpY * 22,
+              ang, a.isUSN, diveScale * 0.88, alpha
+            );
+            drawAircraft(
+              curX - Math.cos(ang) * 18 - perpX * 22,
+              curY - Math.sin(ang) * 18 - perpY * 22,
+              ang, a.isUSN, diveScale * 0.88, alpha
+            );
+          }
+
+          if (t < 1) {
+            remainingAnims.push(a);
+          } else {
+            if (a.onComplete) a.onComplete();
+          }
+        }
+        anims = remainingAnims;
+
+        // Update ripples
+        const remainingRipples = [];
+        for (const r of ripples) {
+          r.life += dt;
+          if (r.life < 0) {
+            remainingRipples.push(r);
+            continue;
+          }
+          const t = r.life / r.maxLife;
+          if (t >= 1) continue;
+          const rad = r.r + (r.maxR - r.r) * (1 - Math.pow(1 - t, 2));
+          ctx.strokeStyle = r.color;
+          ctx.globalAlpha = Math.max(0, 1 - t) * 0.85;
+          ctx.lineWidth = 2.2 * (1 - t * 0.6);
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          remainingRipples.push(r);
+        }
+        ripples = remainingRipples;
+
+        // Update particles
+        const remainingParticles = [];
+        for (const p of particles) {
+          p.life += dt;
+          if (p.life >= p.maxLife) continue;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += p.gravity * dt;
+          p.vx *= 0.96;
+          p.vy *= 0.96;
+          const t = p.life / p.maxLife;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * (1 - t * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          remainingParticles.push(p);
+        }
+        particles = remainingParticles;
+
+        if (anims.length > 0 || particles.length > 0 || ripples.length > 0 || shakeTime > 0) {
+          rafId = requestAnimationFrame(step);
+        } else {
+          rafId = null;
+          lastTs = 0;
+        }
+      }
+
+      function kick() {
+        if (!rafId) {
+          lastTs = 0;
+          rafId = requestAnimationFrame(step);
+        }
+      }
+
+      function enqueue(item) {
+        anims.push({ elapsed: 0, started: false, dropped: false, ...item });
+        kick();
+      }
+
+      function addRadarRing(x, y, color = "#ffd16e") {
+        ripples.push({ x, y, r: 8, maxR: 72, life: 0, maxLife: 0.78, color });
+        ripples.push({ x, y, r: 4, maxR: 50, life: -0.18, maxLife: 0.7, color });
+        kick();
+      }
+
+      function clearAll() {
+        anims = [];
+        particles = [];
+        ripples = [];
+        shakeTime = 0;
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        document.getElementById("appShell").style.transform = "";
+      }
+
+      return { enqueue, spawnBurst, spawnMuzzleFlash, addRadarRing, clearAll };
+    })();
+
+    /* =========================================================================
+     * 7. MULTIPLAYER STATE, PERSPECTIVE HELPERS & UI CONTROLLER
+     *    - Solo vs. IJN AI
+     *    - Host 2-Player Game (USN) via PeerJS DataChannel
+     *    - Join 2-Player Game (IJN) via PeerJS DataChannel (flipped view!)
+     * ========================================================================= */
+    const DOM = {
+      statusText: document.getElementById("statusText"),
+      statusTurn: document.getElementById("statusTurn"),
+      enemyPanel: document.getElementById("enemyPanel"),
+      localPanel: document.getElementById("usnPanel"),
+      enemyTitle: document.getElementById("enemyTitle"),
+      localTitle: document.getElementById("localTitle"),
+      enemySummary: document.getElementById("ijnSummary"),
+      localSummary: document.getElementById("usnSummary"),
+      enemyRoster: document.getElementById("ijnRoster"),
+      localRoster: document.getElementById("usnRoster"),
+      enemyCols: document.getElementById("ijnCols"),
+      enemyRows: document.getElementById("ijnRows"),
+      localCols: document.getElementById("usnCols"),
+      localRows: document.getElementById("usnRows"),
+      enemyGrid: document.getElementById("ijnGrid"),
+      localGrid: document.getElementById("usnGrid"),
+      enemyShips: document.getElementById("ijnShips"),
+      localShips: document.getElementById("usnShips"),
+      enemyMarkers: document.getElementById("ijnMarkers"),
+      localMarkers: document.getElementById("usnMarkers"),
+      localHint: document.getElementById("usnHint"),
+      dockMode: document.getElementById("dockMode"),
+      dockDetail: document.getElementById("dockDetail"),
+      dockButtons: document.getElementById("dockButtons"),
+      logList: document.getElementById("logList"),
+      logModal: document.getElementById("logModal"),
+      logModalList: document.getElementById("logModalList"),
+      logCount: document.getElementById("logCount"),
+      clashToast: document.getElementById("clashToast"),
+      rulesModal: document.getElementById("rulesModal"),
+      endModal: document.getElementById("endModal"),
+      endKicker: document.getElementById("endKicker"),
+      endTitle: document.getElementById("endTitle"),
+      endSummary: document.getElementById("endSummary"),
+      rematchStatus: document.getElementById("rematchStatus"),
+      statTurns: document.getElementById("statTurns"),
+      statAcc: document.getElementById("statAcc"),
+      statAccLbl: document.getElementById("statAccLbl"),
+      statSunk: document.getElementById("statSunk"),
+      statSunkLbl: document.getElementById("statSunkLbl"),
+      btnPlayAgain: document.getElementById("btnPlayAgain"),
+      btnBackToLobby: document.getElementById("btnBackToLobby"),
+      lobbyModal: document.getElementById("lobbyModal"),
+      lobbyMain: document.getElementById("lobbyMain"),
+      lobbyHost: document.getElementById("lobbyHost"),
+      lobbyJoin: document.getElementById("lobbyJoin"),
+      btnModeHost: document.getElementById("btnModeHost"),
+      hostRoomCode: document.getElementById("hostRoomCode"),
+      hostStatus: document.getElementById("hostStatus"),
+      joinCodeInput: document.getElementById("joinCodeInput"),
+      joinStatus: document.getElementById("joinStatus"),
+      btnJoinConnect: document.getElementById("btnJoinConnect"),
+      btnFullscreen: document.getElementById("btnFullscreen"),
+      fsIconEnter: document.getElementById("fsIconEnter"),
+      fsIconExit: document.getElementById("fsIconExit"),
+      fsLabel: document.getElementById("fsLabel"),
+      soundLabel: document.getElementById("soundLabel"),
+      soundWave: document.getElementById("soundWave")
+    };
+
+    /* ── Mode & Perspective ── */
+    let gameMode = "solo";     // 'solo' | 'host' | 'join'
+    let localSide = "usn";     // 'usn' (solo/host) | 'ijn' (join)
+    let enemySide = "ijn";     // opposite of localSide
+
+    function setPerspective(side) {
+      localSide = side;
+      enemySide = side === "usn" ? "ijn" : "usn";
+      if (localSide === "usn") {
+        DOM.enemyTitle.textContent = "Enemy Waters — IJN Fleet";
+        DOM.enemyTitle.className = "board-title ijn";
+        DOM.localTitle.textContent = "Your Fleet — USN Task Force";
+        DOM.localTitle.className = "board-title usn";
+      } else {
+        DOM.enemyTitle.textContent = "Enemy Waters — USN Fleet";
+        DOM.enemyTitle.className = "board-title usn";
+        DOM.localTitle.textContent = "Your Fleet — IJN Task Force";
+        DOM.localTitle.className = "board-title ijn";
+      }
+    }
+
+    const isMP = () => gameMode === "host" || gameMode === "join";
+    const sideLabel = (s) => (s === "usn" ? "USN" : "IJN");
+    const defaultShipId = (s) => (s === "usn" ? "cv6" : "zuikaku");
+    const getGridEl = (faction) => (faction === localSide ? DOM.localGrid : DOM.enemyGrid);
+    const getShipsEl = (faction) => (faction === localSide ? DOM.localShips : DOM.enemyShips);
+
+    /* ── PeerJS P2P Multiplayer Controller ── */
+    const PEER_PREFIX = "bpt-leyte-1944-";
+    const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // No ambiguous I/O
+
+    let peer = null;
+    let conn = null;
+    let peerRoomCode = "";
+    let peerConnected = false;
+
+    // Synchronized 2P escrow & ready state
+    let readyState = { usn: false, ijn: false };
+    let placedFleetsMP = { usn: null, ijn: null };
+    let pendingCommits = {}; // { [turn]: { usn?: action, ijn?: action } }
+    let rematchState = { usn: false, ijn: false };
+    let localOrdersLocked = false;
+
+    function generateRoomCode() {
+      let out = "";
+      for (let i = 0; i < 4; i++) {
+        out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      }
+      return out;
+    }
+
+    function normalizeRoomCode(raw) {
+      const cleaned = (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (cleaned.startsWith("LEYTE") && cleaned.length > 5) {
+        return cleaned.slice(5, 9);
+      }
+      return cleaned.slice(0, 4);
+    }
+
+    function serializeFleetForNet(fleet) {
+      return fleet.map((s) => ({ id: s.id, r: s.r, c: s.c, dir: s.dir }));
+    }
+
+    function applyNetFleetCoords(faction, coordsList) {
+      const defs = FLEET_DEFS[faction];
+      const byId = {};
+      for (const c of coordsList) byId[c.id] = c;
+      state.fleets[faction] = defs.map((def) => {
+        const p = byId[def.id];
+        return {
+          ...def,
+          faction,
+          r: p.r,
+          c: p.c,
+          dir: p.dir,
+          hits: [],
+          revealed: false,
+          sunk: false
+        };
+      });
+    }
+
+    function teardownPeer() {
+      peerConnected = false;
+      if (conn) {
+        try { conn.close(); } catch (_) {}
+        conn = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch (_) {}
+        peer = null;
+      }
+      peerRoomCode = "";
+    }
+
+    function sendNet(payload) {
+      if (conn && conn.open) {
+        try { conn.send(payload); } catch (_) {}
+      }
+    }
+
+    function wireConnection(activeConn, role) {
+      conn = activeConn;
+
+      conn.on("open", () => {
+        peerConnected = true;
+        AUDIO.sonarPing(1040);
+
+        if (role === "host") {
+          setPerspective("usn");
+          gameMode = "host";
+          DOM.hostStatus.textContent = "IJN Commander connected! Launching setup…";
+          DOM.hostStatus.className = "net-status ready";
+        } else {
+          setPerspective("ijn");
+          gameMode = "join";
+          DOM.joinStatus.textContent = "Connected to USN Host! Launching setup…";
+          DOM.joinStatus.className = "net-status ready";
+        }
+
+        sendNet({ type: "HELLO", role });
+
+        setTimeout(() => {
+          DOM.lobbyModal.hidden = true;
+          initMatchState(true);
+          scheduleFitGrids();
+        }, 420);
+      });
+
+      conn.on("data", handleNetMessage);
+
+      conn.on("close", () => {
+        peerConnected = false;
+        if (isMP()) {
+          showToast("Opponent disconnected", 2600);
+          addLog("RADIO", "PeerJS link closed by opponent. Use New Game to reconnect.", "sink");
+          renderStatusBanner();
+          renderDock();
+        }
+      });
+
+      conn.on("error", () => {
+        if (!peerConnected) {
+          DOM.hostStatus.textContent = "Connection error — please try again.";
+          DOM.hostStatus.className = "net-status error";
+          DOM.joinStatus.textContent = "Could not connect. Check the room code.";
+          DOM.joinStatus.className = "net-status error";
+          if (!DOM.joinCodeInput.disabled) DOM.btnJoinConnect.disabled = false;
+        }
+      });
+    }
+
+    function handleNetMessage(msg) {
+      if (!msg || typeof msg !== "object") return;
+
+      if (msg.type === "FLEET_READY" && (msg.side === "usn" || msg.side === "ijn")) {
+        readyState[msg.side] = true;
+        placedFleetsMP[msg.side] = msg.fleet;
+        AUDIO.click();
+        addLog("RADIO", `${sideLabel(msg.side)} fleet reports READY.`);
+        renderStatusBanner();
+        renderDock();
+        maybeStartMPBattle();
+        return;
+      }
+
+      if (msg.type === "FLEET_UNREADY" && (msg.side === "usn" || msg.side === "ijn")) {
+        readyState[msg.side] = false;
+        placedFleetsMP[msg.side] = null;
+        renderStatusBanner();
+        renderDock();
+        return;
+      }
+
+      if (msg.type === "COMMIT_TURN" && typeof msg.turn === "number" && (msg.side === "usn" || msg.side === "ijn")) {
+        if (!pendingCommits[msg.turn]) pendingCommits[msg.turn] = {};
+        // Idempotent: ignore duplicate commit for same turn & side
+        if (pendingCommits[msg.turn][msg.side]) return;
+        pendingCommits[msg.turn][msg.side] = msg.action;
+        AUDIO.sonarPing(1280);
+        if (state.phase === "planning" && msg.turn === state.turn) {
+          addLog("RADIO", `${sideLabel(msg.side)} orders locked in escrow.`);
+        }
+        renderStatusBanner();
+        renderDock();
+        maybeResolveMPTurn();
+        return;
+      }
+
+      if (msg.type === "REMATCH_READY" && (msg.side === "usn" || msg.side === "ijn")) {
+        rematchState[msg.side] = true;
+        updateRematchStatusUI();
+        if (rematchState.usn && rematchState.ijn) {
+          AUDIO.sonarPing(980);
+          DOM.endModal.hidden = true;
+          initMatchState(true);
+        }
+      }
+    }
+
+    function startHostLobby() {
+      if (typeof window.Peer === "undefined") {
+        DOM.hostStatus.textContent = "PeerJS library failed to load. Check internet connection.";
+        DOM.hostStatus.className = "net-status error";
+        showLobbySub("host");
+        return;
+      }
+      teardownPeer();
+      showLobbySub("host");
+      peerRoomCode = generateRoomCode();
+      DOM.hostRoomCode.textContent = peerRoomCode;
+      DOM.hostStatus.textContent = "Opening PeerJS radio channel…";
+      DOM.hostStatus.className = "net-status";
+
+      const fullId = PEER_PREFIX + peerRoomCode;
+      try {
+        peer = new window.Peer(fullId);
+      } catch (err) {
+        DOM.hostStatus.textContent = "Failed to initialize WebRTC peer.";
+        DOM.hostStatus.className = "net-status error";
+        return;
+      }
+
+      peer.on("open", () => {
+        DOM.hostStatus.textContent = "Waiting for IJN Commander to join…";
+        DOM.hostStatus.className = "net-status";
+      });
+
+      peer.on("connection", (incoming) => {
+        if (peerConnected) {
+          incoming.close();
+          return;
+        }
+        wireConnection(incoming, "host");
+      });
+
+      peer.on("error", (err) => {
+        if (err && err.type === "unavailable-id") {
+          // Rare 4-letter collision: auto-regenerate
+          startHostLobby();
+          return;
+        }
+        DOM.hostStatus.textContent = `Radio error: ${err && err.type ? err.type : "connection lost"}`;
+        DOM.hostStatus.className = "net-status error";
+      });
+    }
+
+    function setLobbyHostState(isHosting) {
+      DOM.lobbyMain.hidden = false;
+      DOM.lobbyHost.hidden = !isHosting;
+      DOM.btnModeHost.classList.toggle("host-selected", isHosting);
+      DOM.btnModeHost.setAttribute("aria-pressed", String(isHosting));
+
+      // Grey out and disable the "enter the 4-letter room code" Join section while hosting
+      DOM.lobbyJoin.hidden = false;
+      DOM.lobbyJoin.classList.toggle("is-disabled", isHosting);
+      DOM.lobbyJoin.setAttribute("aria-disabled", String(isHosting));
+      DOM.joinCodeInput.disabled = isHosting;
+      DOM.btnJoinConnect.disabled = isHosting;
+
+      if (isHosting) {
+        DOM.joinStatus.textContent = "";
+        DOM.joinStatus.className = "net-status";
+      }
+    }
+
+    function connectToHost() {
+      if (DOM.joinCodeInput.disabled) return;
+      if (typeof window.Peer === "undefined") {
+        DOM.joinStatus.textContent = "PeerJS library failed to load. Check internet connection.";
+        DOM.joinStatus.className = "net-status error";
+        return;
+      }
+      const code = normalizeRoomCode(DOM.joinCodeInput.value);
+      if (code.length !== 4) {
+        DOM.joinStatus.textContent = "Enter a valid 4-letter room code.";
+        DOM.joinStatus.className = "net-status error";
+        return;
+      }
+
+      teardownPeer();
+      DOM.btnJoinConnect.disabled = true;
+      DOM.joinStatus.textContent = `Dialing LEYTE-${code}…`;
+      DOM.joinStatus.className = "net-status";
+
+      try {
+        peer = new window.Peer();
+      } catch (err) {
+        DOM.joinStatus.textContent = "Failed to initialize WebRTC peer.";
+        DOM.joinStatus.className = "net-status error";
+        DOM.btnJoinConnect.disabled = false;
+        return;
+      }
+
+      peer.on("open", () => {
+        const outgoing = peer.connect(PEER_PREFIX + code, { reliable: true });
+        wireConnection(outgoing, "guest");
+      });
+
+      peer.on("error", (err) => {
+        const msg = err && err.type === "peer-unavailable"
+          ? `Room LEYTE-${code} not found. Check the code.`
+          : `Radio error: ${err && err.type ? err.type : "failed"}`;
+        DOM.joinStatus.textContent = msg;
+        DOM.joinStatus.className = "net-status error";
+        DOM.btnJoinConnect.disabled = false;
+      });
+    }
+
+    function showLobbySub(panel) {
+      setLobbyHostState(panel === "host");
+    }
+
+    function openLobbyModal() {
+      clearResolveTimers();
+      FX.clearAll();
+      teardownPeer();
+      gameMode = "solo";
+      setPerspective("usn");
+      DOM.endModal.hidden = true;
+      DOM.rulesModal.hidden = true;
+      DOM.logModal.hidden = true;
+      const lt = document.getElementById("btnLogToggle");
+      if (lt) lt.setAttribute("aria-expanded", "false");
+      setLobbyHostState(false);
+      DOM.lobbyModal.hidden = false;
+    }
+
+    /* ── Game & Local UI State ── */
+    let state = createInitialState();
+    let setupSelectedShipId = "cv6";
+    let setupPreview = null; // { r, c, valid }
+    let planningSalvoShipId = null; // null => Normal Fire
+    let selectedTargets = []; // [{ r, c }]
+    let lastImpacts = { usn: new Set(), ijn: new Set() };
+    let turretAngles = {}; // { shipId: { turretId: localAngleDeg } }
+    let resolveTimers = [];
+
+    function clearResolveTimers() {
+      for (const id of resolveTimers) clearTimeout(id);
+      resolveTimers = [];
+    }
+
+    function initMatchState(keepConnection = false) {
+      clearResolveTimers();
+      FX.clearAll();
+      state = createInitialState();
+      readyState = { usn: false, ijn: false };
+      placedFleetsMP = { usn: null, ijn: null };
+      pendingCommits = {};
+      rematchState = { usn: false, ijn: false };
+      localOrdersLocked = false;
+      setupSelectedShipId = defaultShipId(localSide);
+      setupPreview = null;
+      planningSalvoShipId = null;
+      selectedTargets = [];
+      lastImpacts = { usn: new Set(), ijn: new Set() };
+      turretAngles = {};
+      DOM.endModal.hidden = true;
+      DOM.rulesModal.hidden = true;
+      DOM.rematchStatus.hidden = true;
+      if (keepConnection && isMP()) {
+        addLog("RADIO", `2-Player link active (${sideLabel(localSide)} Command). Arrange ships and tap FLEET READY.`);
+      }
+      renderAll();
+    }
+
+    function showToast(msg, ms = 1850) {
+      DOM.clashToast.textContent = msg;
+      DOM.clashToast.classList.add("show");
+      setTimeout(() => DOM.clashToast.classList.remove("show"), ms);
+    }
+
+    /* Build static coordinate headers and 10x10 cells once */
+    function initGridDOM() {
+      const slots = [
+        { slot: "enemy", colsEl: DOM.enemyCols, rowsEl: DOM.enemyRows, gridEl: DOM.enemyGrid, markEl: DOM.enemyMarkers },
+        { slot: "local", colsEl: DOM.localCols, rowsEl: DOM.localRows, gridEl: DOM.localGrid, markEl: DOM.localMarkers }
+      ];
+
+      for (const cfg of slots) {
+        cfg.colsEl.innerHTML = COLS.map((l) => `<span>${l}</span>`).join("");
+        cfg.rowsEl.innerHTML = Array.from({ length: GRID_SIZE }, (_, i) => `<span>${i + 1}</span>`).join("");
+
+        cfg.gridEl.innerHTML = "";
+        cfg.markEl.innerHTML = "";
+        for (let r = 0; r < GRID_SIZE; r++) {
+          for (let c = 0; c < GRID_SIZE; c++) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "cell" + ((r + c) % 2 === 1 ? " alt" : "");
+            btn.dataset.r = String(r);
+            btn.dataset.c = String(c);
+            btn.setAttribute("aria-label", `${cfg.slot === "enemy" ? "Enemy" : "Your"} ${coordLabel(r, c)}`);
+            if (cfg.slot === "enemy") {
+              btn.addEventListener("click", () => handleEnemyCellClick(r, c));
+            } else {
+              btn.addEventListener("click", () => handleLocalCellClick(r, c));
+              btn.addEventListener("pointerenter", () => handleLocalCellHover(r, c));
+            }
+            cfg.gridEl.appendChild(btn);
+
+            const m = document.createElement("div");
+            m.className = "mark-cell";
+            m.dataset.r = String(r);
+            m.dataset.c = String(c);
+            cfg.markEl.appendChild(m);
+          }
+        }
+        if (cfg.slot === "local") {
+          cfg.gridEl.addEventListener("pointerleave", () => {
+            if (setupPreview) {
+              setupPreview = null;
+              renderCells();
+            }
+          });
+        }
+      }
+    }
+
+    function getCellCenter(faction, r, c) {
+      const gridEl = getGridEl(faction);
+      const rect = gridEl.getBoundingClientRect();
+      const cw = rect.width / GRID_SIZE;
+      const ch = rect.height / GRID_SIZE;
+      return {
+        x: rect.left + (c + 0.5) * cw,
+        y: rect.top + (r + 0.5) * ch
+      };
+    }
+
+    function getShipOriginCenter(faction, ship) {
+      const gridEl = getGridEl(faction);
+      const rect = gridEl.getBoundingClientRect();
+      const cw = rect.width / GRID_SIZE;
+      const ch = rect.height / GRID_SIZE;
+      if (ship) {
+        const w = ship.dir === "h" ? ship.size : 1;
+        const h = ship.dir === "v" ? ship.size : 1;
+        return {
+          x: rect.left + (ship.c + w * 0.5) * cw,
+          y: rect.top + (ship.r + h * 0.5) * ch
+        };
+      }
+      // Fallback for unrevealed normal fire originating from rear edge of that faction's board
+      return {
+        x: rect.left + rect.width * (0.25 + Math.random() * 0.5),
+        y: faction === enemySide ? rect.top + 8 : rect.bottom - 8
+      };
+    }
+
+    /* Aim turrets of a ship sprite toward target screen point(s) */
+    function aimShipTurrets(faction, shipId, targets) {
+      if (!targets || targets.length === 0) return;
+      const layer = getShipsEl(faction);
+      const shipEl = layer.querySelector(`[data-ship-id="${shipId}"]`);
+      if (!shipEl) return;
+      const ship = state.fleets[faction].find((s) => s.id === shipId);
+      if (!ship) return;
+
+      if (!turretAngles[shipId]) turretAngles[shipId] = {};
+      const turrets = shipEl.querySelectorAll(".turret");
+      turrets.forEach((turret, idx) => {
+        const pt = targets[idx % targets.length];
+        const rect = turret.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const screenAngleDeg = Math.atan2(pt.y - cy, pt.x - cx) * (180 / Math.PI);
+        const localAngleDeg = ship.dir === "v" ? screenAngleDeg - 90 : screenAngleDeg;
+        const tid = turret.dataset.turret || String(idx);
+        turretAngles[shipId][tid] = localAngleDeg;
+        turret.style.transform = `rotate(${localAngleDeg.toFixed(1)}deg)`;
+      });
+    }
+
+    /* Compute current shot requirement for local player */
+    function getRequiredShotCount() {
+      const avail = getAvailableTargets(state.shots[localSide]).length;
+      if (avail === 0) return 0;
+      if (!planningSalvoShipId) return 1;
+      const ship = state.fleets[localSide].find((s) => s.id === planningSalvoShipId);
+      if (!ship || ship.sunk) return 1;
+      return Math.min(getShipHP(ship), avail);
+    }
+
+    /* ── Setup Phase Handlers ── */
+    function handleLocalCellHover(r, c) {
+      if (state.phase !== "setup" || !setupSelectedShipId || (isMP() && readyState[localSide])) return;
+      const ship = state.fleets[localSide].find((s) => s.id === setupSelectedShipId);
+      if (!ship) return;
+      const valid = canPlaceShip(state.fleets[localSide], ship.id, r, c, ship.dir, ship.size);
+      setupPreview = { r, c, valid };
+      renderCells();
+    }
+
+    function handleLocalCellClick(r, c) {
+      const clickedShip = findShipAt(state.fleets[localSide], r, c);
+
+      if (state.phase === "setup") {
+        if (isMP() && readyState[localSide]) {
+          showToast("Tap Cancel Ready to adjust fleet", 1100);
+          return;
+        }
+        if (clickedShip && clickedShip.id !== setupSelectedShipId) {
+          setupSelectedShipId = clickedShip.id;
+          setupPreview = null;
+          AUDIO.click();
+          renderAll();
+          return;
+        }
+        const active = state.fleets[localSide].find((s) => s.id === setupSelectedShipId);
+        if (!active) return;
+        if (clickedShip && clickedShip.id === active.id) {
+          rotateSelectedShip();
+          return;
+        }
+        if (canPlaceShip(state.fleets[localSide], active.id, r, c, active.dir, active.size)) {
+          active.r = r;
+          active.c = c;
+          setupPreview = null;
+          AUDIO.click();
+          renderAll();
+        } else {
+          showToast("Blocked or out of bounds", 900);
+        }
+        return;
+      }
+
+      if (state.phase === "planning" && !localOrdersLocked) {
+        if (!clickedShip || clickedShip.sunk) return;
+        toggleSalvoShip(clickedShip.id);
+      }
+    }
+
+    function rotateSelectedShip() {
+      if (state.phase !== "setup" || (isMP() && readyState[localSide])) return;
+      const ship = state.fleets[localSide].find((s) => s.id === setupSelectedShipId);
+      if (!ship) return;
+      const newDir = ship.dir === "h" ? "v" : "h";
+      if (canPlaceShip(state.fleets[localSide], ship.id, ship.r, ship.c, newDir, ship.size)) {
+        ship.dir = newDir;
+        AUDIO.click();
+        renderAll();
+        return;
+      }
+      const maxR = newDir === "v" ? GRID_SIZE - ship.size : GRID_SIZE - 1;
+      const maxC = newDir === "h" ? GRID_SIZE - ship.size : GRID_SIZE - 1;
+      const clampedR = Math.min(ship.r, maxR);
+      const clampedC = Math.min(ship.c, maxC);
+      if (canPlaceShip(state.fleets[localSide], ship.id, clampedR, clampedC, newDir, ship.size)) {
+        ship.r = clampedR;
+        ship.c = clampedC;
+        ship.dir = newDir;
+        AUDIO.click();
+        renderAll();
+        return;
+      }
+      showToast("No room to rotate here", 1000);
+    }
+
+    function randomizeLocalFleet() {
+      if (state.phase !== "setup" || (isMP() && readyState[localSide])) return;
+      state.fleets[localSide] = generateRandomFleet(localSide);
+      setupPreview = null;
+      AUDIO.click();
+      renderAll();
+    }
+
+    function beginBattleOrToggleReady() {
+      if (state.phase !== "setup") return;
+
+      if (!isMP()) {
+        // Solo mode starts immediately
+        state.phase = "planning";
+        setupSelectedShipId = null;
+        setupPreview = null;
+        planningSalvoShipId = null;
+        selectedTargets = [];
+        localOrdersLocked = false;
+        AUDIO.sonarPing(980);
+        addLog("CIC", "Battle of Leyte Gulf joined. Select target or tap a USN ship for Salvo.");
+        renderAll();
+        return;
+      }
+
+      if (!peerConnected) {
+        showToast("Waiting for opponent connection", 1300);
+        return;
+      }
+
+      if (!readyState[localSide]) {
+        const serialized = serializeFleetForNet(state.fleets[localSide]);
+        readyState[localSide] = true;
+        placedFleetsMP[localSide] = serialized;
+        setupPreview = null;
+        AUDIO.sonarPing(960);
+        sendNet({ type: "FLEET_READY", side: localSide, ready: true, fleet: serialized });
+        renderAll();
+        maybeStartMPBattle();
+      } else {
+        readyState[localSide] = false;
+        placedFleetsMP[localSide] = null;
+        AUDIO.click();
+        sendNet({ type: "FLEET_UNREADY", side: localSide });
+        renderAll();
+      }
+    }
+
+    function maybeStartMPBattle() {
+      if (state.phase !== "setup" || !readyState.usn || !readyState.ijn) return;
+      if (!placedFleetsMP.usn || !placedFleetsMP.ijn) return;
+
+      applyNetFleetCoords("usn", placedFleetsMP.usn);
+      applyNetFleetCoords("ijn", placedFleetsMP.ijn);
+
+      state.phase = "planning";
+      state.turn = 1;
+      setupSelectedShipId = null;
+      setupPreview = null;
+      planningSalvoShipId = null;
+      selectedTargets = [];
+      localOrdersLocked = false;
+      AUDIO.sonarPing(1180);
+      showToast("Both Fleets Ready — Battle Stations!", 1600);
+      addLog("CIC", `Both fleets locked in. Simultaneous engagement begins (${sideLabel(localSide)} view).`);
+      renderAll();
+    }
+
+    /* ── Planning Phase Handlers ── */
+    function toggleSalvoShip(shipId) {
+      if (state.phase !== "planning" || localOrdersLocked) return;
+      const ship = state.fleets[localSide].find((s) => s.id === shipId);
+      if (!ship || ship.sunk) return;
+
+      AUDIO.click();
+      if (planningSalvoShipId === shipId) {
+        planningSalvoShipId = null;
+        selectedTargets = selectedTargets.slice(0, 1);
+      } else {
+        planningSalvoShipId = shipId;
+        const maxNeeded = getRequiredShotCount();
+        if (selectedTargets.length > maxNeeded) {
+          selectedTargets = selectedTargets.slice(0, maxNeeded);
+        }
+      }
+      renderAll();
+    }
+
+    function handleEnemyCellClick(r, c) {
+      if (state.phase !== "planning" || localOrdersLocked) return;
+      const k = cellKey(r, c);
+      if (state.shots[localSide][k]) return;
+
+      const idx = selectedTargets.findIndex((p) => p.r === r && p.c === c);
+      if (idx >= 0) {
+        selectedTargets.splice(idx, 1);
+        AUDIO.click();
+        renderAll();
+        return;
+      }
+
+      const required = getRequiredShotCount();
+      if (!planningSalvoShipId) {
+        selectedTargets = [{ r, c }];
+        AUDIO.click();
+      } else if (selectedTargets.length < required) {
+        selectedTargets.push({ r, c });
+        AUDIO.click();
+      } else {
+        showToast(`All ${required} salvo shots assigned`, 900);
+      }
+      renderAll();
+    }
+
+    function resetTargets() {
+      if (state.phase !== "planning" || localOrdersLocked) return;
+      selectedTargets = [];
+      AUDIO.click();
+      renderAll();
+    }
+
+    function switchToNormalFire() {
+      if (state.phase !== "planning" || localOrdersLocked) return;
+      planningSalvoShipId = null;
+      selectedTargets = selectedTargets.slice(0, 1);
+      AUDIO.click();
+      renderAll();
+    }
+
+    /* ── Public Simultaneous Commit Entry Point (Solo AI or PeerJS Escrow) ── */
+    function lockInOrders() {
+      if (state.phase !== "planning" || localOrdersLocked) return;
+      const required = getRequiredShotCount();
+      if (selectedTargets.length !== required) return;
+
+      const localAction = planningSalvoShipId
+        ? { type: "salvo", shipId: planningSalvoShipId, targets: selectedTargets.map((p) => ({ ...p })) }
+        : { type: "normal", shipId: null, targets: selectedTargets.map((p) => ({ ...p })) };
+
+      if (!isMP()) {
+        const ijnAction = computeIJNAction(state);
+        commitTurn(localAction, ijnAction);
+        return;
+      }
+
+      if (!peerConnected) {
+        showToast("Opponent disconnected", 1600);
+        return;
+      }
+
+      // 2-Player Simultaneous Escrow over PeerJS
+      const t = state.turn;
+      if (!pendingCommits[t]) pendingCommits[t] = {};
+      pendingCommits[t][localSide] = localAction;
+      localOrdersLocked = true;
+      AUDIO.sonarPing(980);
+
+      sendNet({
+        type: "COMMIT_TURN",
+        turn: t,
+        side: localSide,
+        action: localAction
+      });
+
+      renderAll();
+      maybeResolveMPTurn();
+    }
+
+    function maybeResolveMPTurn() {
+      if (state.phase !== "planning") return;
+      const bucket = pendingCommits[state.turn];
+      if (!bucket || !bucket.usn || !bucket.ijn) return;
+      const usnAct = bucket.usn;
+      const ijnAct = bucket.ijn;
+      delete pendingCommits[state.turn];
+      commitTurn(usnAct, ijnAct);
+    }
+
+    /**
+     * Public decoupled commit function.
+     * Takes canonical usnAction and ijnAction and runs identical simultaneous
+     * escrow resolution + animations on both Solo and 2-Player PeerJS devices.
+     */
+    function commitTurn(usnAction, ijnAction) {
+      if (!validateAction(state, "usn", usnAction) || !validateAction(state, "ijn", ijnAction)) {
+        return;
+      }
+
+      const { nextState, resolution } = resolveTurnEscrow(state, usnAction, ijnAction);
+      state.phase = "resolving";
+      localOrdersLocked = false;
+      selectedTargets = [];
+      planningSalvoShipId = null;
+      renderDock();
+      renderStatusBanner();
+      renderCells();
+      renderMarkers();
+
+      playSimultaneousClash(resolution, nextState);
+    }
+
+    /* ── Simultaneous Clash Animation Playback (+0.5s slower per turn) ── */
+    function playSimultaneousClash(res, nextState) {
+      clearResolveTimers();
+      AUDIO.sonarPing(1180);
+      showToast(`Turn ${res.turn} · Shells in the Air`, 2350);
+
+      const reduced = isReducedMotion();
+      const baseDelay = reduced ? 40 : 620;
+
+      const usnShooterShip = state.fleets.usn.find((s) => s.id === res.usn.shooterId);
+      const ijnShooterShip = state.fleets.ijn.find((s) => s.id === res.ijn.shooterId);
+
+      // Reveal enemy shooter ship immediately as Salvo launches (works for both USN & IJN perspectives!)
+      const enemyShooterShip = enemySide === "ijn" ? ijnShooterShip : usnShooterShip;
+      if (res[enemySide].action.type === "salvo" && enemyShooterShip && !enemyShooterShip.revealed) {
+        enemyShooterShip.revealed = true;
+        renderShips();
+      }
+
+      // Aim gun turrets independently on both fleets toward their targets
+      const usnTargetPts = res.usn.action.targets.map((p) => getCellCenter("ijn", p.r, p.c));
+      const ijnTargetPts = res.ijn.action.targets.map((p) => getCellCenter("usn", p.r, p.c));
+
+      requestAnimationFrame(() => {
+        if (usnTargetPts.length > 0 && usnShooterShip && (localSide === "usn" || usnShooterShip.revealed || res.usn.action.type === "salvo")) {
+          aimShipTurrets("usn", usnShooterShip.id, usnTargetPts);
+        }
+        if (ijnTargetPts.length > 0 && ijnShooterShip && (localSide === "ijn" || ijnShooterShip.revealed || res.ijn.action.type === "salvo")) {
+          aimShipTurrets("ijn", ijnShooterShip.id, ijnTargetPts);
+        }
+      });
+
+      // Pulsing amber radar contact ring for newly revealed Salvo ships
+      if (res.usn.newlyRevealed && usnShooterShip) {
+        const oc = getShipOriginCenter("usn", usnShooterShip);
+        resolveTimers.push(setTimeout(() => {
+          FX.addRadarRing(oc.x, oc.y, "#ffd16e");
+          AUDIO.revealChime();
+        }, baseDelay * 0.55));
+      }
+      if (res.ijn.newlyRevealed && ijnShooterShip) {
+        const oc = getShipOriginCenter("ijn", ijnShooterShip);
+        resolveTimers.push(setTimeout(() => {
+          FX.addRadarRing(oc.x, oc.y, "#ff994f");
+          AUDIO.revealChime();
+        }, baseDelay * 0.55));
+      }
+
+      let maxFinishMs = baseDelay + 580;
+
+      function scheduleSide(shooterFaction, targetFaction, shooterShip) {
+        const sideRes = res[shooterFaction];
+        const isLocal = shooterFaction === localSide;
+        const isUSN = shooterFaction === "usn";
+        const isSalvo = sideRes.action.type === "salvo";
+        const weapon = sideRes.weapon;
+        const origin = (isSalvo || isLocal) && shooterShip
+          ? getShipOriginCenter(shooterFaction, shooterShip)
+          : getShipOriginCenter(shooterFaction, null);
+
+        const color = isLocal ? "#ffd066" : "#ff634f";
+
+        if (weapon === "carrier" && isSalvo) {
+          resolveTimers.push(setTimeout(() => AUDIO.planesLaunch(), baseDelay));
+        }
+
+        sideRes.impacts.forEach((imp, idx) => {
+          const dest = getCellCenter(targetFaction, imp.r, imp.c);
+          const dist = Math.hypot(dest.x - origin.x, dest.y - origin.y);
+          const stagger = reduced ? 0 : idx * (weapon === "carrier" ? 310 : (weapon === "battleship" ? 270 : 220));
+          const startDelay = baseDelay + stagger;
+
+          if (weapon === "carrier" && isSalvo) {
+            const dur = reduced ? 0.08 : 2.15;
+            maxFinishMs = Math.max(maxFinishMs, startDelay + dur * 1000 + 580);
+            FX.enqueue({
+              kind: "airstrike",
+              isUSN,
+              sx: origin.x,
+              sy: origin.y,
+              tx: dest.x,
+              ty: dest.y,
+              dist,
+              elapsed: -startDelay / 1000,
+              duration: dur,
+              onDrop: () => {
+                FX.spawnBurst(dest.x, dest.y, imp.result === "hit", true, imp.justSunk);
+                if (imp.justSunk) AUDIO.sinkHorn();
+              }
+            });
+          } else if (weapon === "submarine" && isSalvo) {
+            const dur = reduced ? 0.08 : Math.min(2.15, Math.max(1.65, dist / 245));
+            maxFinishMs = Math.max(maxFinishMs, startDelay + dur * 1000 + 580);
+            FX.enqueue({
+              kind: "torpedo",
+              sx: origin.x,
+              sy: origin.y,
+              tx: dest.x,
+              ty: dest.y,
+              dist,
+              elapsed: -startDelay / 1000,
+              duration: dur,
+              onStart: () => AUDIO.torpedoLaunch(),
+              onComplete: () => {
+                FX.spawnBurst(dest.x, dest.y, imp.result === "hit", true, imp.justSunk);
+                if (imp.justSunk) AUDIO.sinkHorn();
+              }
+            });
+          } else {
+            const heavy = weapon === "battleship" && isSalvo;
+            const dur = reduced ? 0.08 : (heavy
+              ? Math.min(1.95, Math.max(1.45, dist / 275))
+              : Math.min(1.75, Math.max(1.3, dist / 335)));
+            const ang = Math.atan2(dest.y - origin.y, dest.x - origin.x);
+            maxFinishMs = Math.max(maxFinishMs, startDelay + dur * 1000 + 580);
+            FX.enqueue({
+              kind: "shell",
+              heavy,
+              color,
+              sx: origin.x,
+              sy: origin.y,
+              tx: dest.x,
+              ty: dest.y,
+              dist,
+              elapsed: -startDelay / 1000,
+              duration: dur,
+              onStart: () => {
+                if (isSalvo || isLocal) FX.spawnMuzzleFlash(origin.x, origin.y, ang, heavy);
+                AUDIO.cannon(heavy);
+              },
+              onComplete: () => {
+                FX.spawnBurst(dest.x, dest.y, imp.result === "hit", heavy, imp.justSunk);
+                if (imp.justSunk) AUDIO.sinkHorn();
+              }
+            });
+          }
+        });
+      }
+
+      scheduleSide("usn", "ijn", usnShooterShip);
+      scheduleSide("ijn", "usn", ijnShooterShip);
+
+      resolveTimers.push(setTimeout(() => {
+        state = nextState;
+        lastImpacts = {
+          usn: new Set(res.usn.impacts.map((i) => cellKey(i.r, i.c))),
+          ijn: new Set(res.ijn.impacts.map((i) => cellKey(i.r, i.c)))
+        };
+
+        writeTurnLog(res);
+        renderAll();
+
+        if (state.phase === "gameover") {
+          setTimeout(() => showEndModal(state.winner), 420);
+        } else if (isMP()) {
+          // If opponent already committed the next turn while we finished animating, resolve cleanly
+          maybeResolveMPTurn();
+        }
+      }, maxFinishMs));
+    }
+
+    function writeTurnLog(res) {
+      const fmtSide = (label, sideRes) => {
+        const hits = sideRes.impacts.filter((i) => i.result === "hit").length;
+        const total = sideRes.impacts.length;
+        const mode = sideRes.action.type === "salvo" ? `${sideRes.shooterName} Salvo (${total})` : "Normal Fire";
+        const parts = [`${label} ${mode}: ${hits}/${total} hit${hits === 1 ? "" : "s"}`];
+        if (sideRes.newlyRevealed) parts.push(`revealed ${sideRes.shooterName}`);
+        for (const s of sideRes.sunkShips) parts.push(`SUNK ${s.name}`);
+        return { text: parts.join(" · "), hasHit: hits > 0, hasSink: sideRes.sunkShips.length > 0 };
+      };
+      const u = fmtSide("USN", res.usn);
+      const j = fmtSide("IJN", res.ijn);
+      addLog(`T${res.turn}`, `${u.text}  |  ${j.text}`, u.hasSink || j.hasSink ? "sink" : (u.hasHit || j.hasHit ? "hit" : ""));
+    }
+
+    function addLog(tag, text, tone = "") {
+      state.log.unshift({ tag, text, tone });
+      if (state.log.length > 24) state.log.pop();
+      renderLog();
+    }
+
+    /* ── Rendering (Fully Perspective-Aware!) ── */
+    function renderAll() {
+      renderStatusBanner();
+      renderRosters();
+      renderShips();
+      renderCells();
+      renderMarkers();
+      renderDock();
+      renderLog();
+    }
+
+    function renderStatusBanner() {
+      const localAlive = state.fleets[localSide].filter((s) => !s.sunk).length;
+      const enemyAlive = state.fleets[enemySide].filter((s) => !s.sunk).length;
+      const localHP = state.fleets[localSide].reduce((sum, s) => sum + getShipHP(s), 0);
+      const enemyHP = state.fleets[enemySide].reduce((sum, s) => sum + getShipHP(s), 0);
+
+      DOM.localSummary.textContent = `${localAlive} afloat · ${localHP} HP`;
+      DOM.enemySummary.textContent = `${enemyAlive} afloat · ${enemyHP} HP`;
+
+      if (state.phase === "setup") {
+        if (isMP()) {
+          const usnTxt = readyState.usn ? "Ready" : "Placing Ships…";
+          const ijnTxt = readyState.ijn ? "Ready" : "Placing Ships…";
+          DOM.statusText.innerHTML = `<strong>USN: ${usnTxt}</strong> · <strong>IJN: ${ijnTxt}</strong>`;
+          DOM.statusTurn.textContent = peerConnected ? `LEYTE-${peerRoomCode || "LINK"}` : "Offline";
+          DOM.localHint.style.display = "block";
+          DOM.localHint.textContent = readyState[localSide]
+            ? "Fleet locked in. Waiting for opponent to tap FLEET READY."
+            : "Tap a ship to reposition, tap again to rotate, then tap FLEET READY.";
+        } else {
+          DOM.statusText.innerHTML = `Arrange your ${sideLabel(localSide)} ships on the bottom plot, then tap <strong>Begin Battle</strong>.`;
+          DOM.statusTurn.textContent = `Setup · ${localAlive}/5 ${sideLabel(localSide)}`;
+          DOM.localHint.style.display = "block";
+          DOM.localHint.textContent = "Tap a ship to select, tap water to move it, or tap the ship again to rotate.";
+        }
+        DOM.enemyPanel.classList.remove("panel-salvo-active");
+      } else if (state.phase === "planning") {
+        if (localOrdersLocked) {
+          DOM.statusText.innerHTML = `<strong>Orders Locked — Waiting for Opponent…</strong>`;
+          DOM.enemyPanel.classList.remove("panel-salvo-active");
+          DOM.localHint.style.display = "block";
+          DOM.localHint.textContent = "Your move is held in escrow until both commanders lock in.";
+        } else {
+          const req = getRequiredShotCount();
+          if (planningSalvoShipId) {
+            const s = state.fleets[localSide].find((x) => x.id === planningSalvoShipId);
+            DOM.statusText.innerHTML = `<strong>Salvo · ${s.name}:</strong> Select ${req} enemy cell${req === 1 ? "" : "s"} (reveals ship).`;
+            DOM.enemyPanel.classList.add("panel-salvo-active");
+          } else {
+            const enemyLocked = isMP() && pendingCommits[state.turn] && pendingCommits[state.turn][enemySide];
+            DOM.statusText.innerHTML = enemyLocked
+              ? `<strong>${sideLabel(enemySide)} Orders Locked!</strong> Select your target and commit.`
+              : `Pick <strong>1 enemy cell</strong> for Normal Fire, or tap a ${sideLabel(localSide)} ship for Salvo.`;
+            DOM.enemyPanel.classList.remove("panel-salvo-active");
+          }
+          DOM.localHint.style.display = "block";
+          DOM.localHint.textContent = `Tap any afloat ${sideLabel(localSide)} ship (or its status card above) to fire a Salvo equal to its HP.`;
+        }
+        DOM.statusTurn.textContent = `Turn ${state.turn}`;
+      } else if (state.phase === "resolving") {
+        DOM.statusText.innerHTML = `<strong>Shells in the air</strong> — both fleets fire simultaneously.`;
+        DOM.statusTurn.textContent = `Turn ${state.turn}`;
+        DOM.enemyPanel.classList.remove("panel-salvo-active");
+      } else {
+        const label = state.winner === localSide ? "Victory" : (state.winner === "draw" ? "Draw" : "Defeat");
+        DOM.statusText.innerHTML = `<strong>${label}</strong> — Engagement ended on Turn ${state.turn}.`;
+        DOM.statusTurn.textContent = `Final · T${state.turn}`;
+        DOM.enemyPanel.classList.remove("panel-salvo-active");
+        DOM.localHint.style.display = "none";
+      }
+    }
+
+    function renderRosters() {
+      // Enemy Roster (read-only status badges)
+      const enemyIsIJN = enemySide === "ijn";
+      DOM.enemyRoster.innerHTML = state.fleets[enemySide].map((s) => {
+        const hp = getShipHP(s);
+        const pips = Array.from({ length: s.size }, (_, i) =>
+          `<span class="pip ${i >= hp ? "lost" : ""}"></span>`
+        ).join("");
+        const tag = s.sunk ? "SUNK" : (s.revealed ? "REVEALED" : s.classLabel);
+        const cls = ["ship-badge"];
+        if (enemyIsIJN) cls.push("ijn-badge");
+        if (s.sunk) cls.push("sunk");
+        else if (s.revealed) cls.push("revealed");
+        return `
+          <div class="${cls.join(" ")}" title="${s.name} (${hp}/${s.size} HP)">
+            <div class="ship-badge-top">
+              <span class="ship-short">${s.short}</span>
+              <span class="ship-hp">${hp}/${s.size}</span>
+            </div>
+            <div class="ship-pips">${pips}</div>
+            <div class="ship-tag">${tag}</div>
+          </div>
+        `;
+      }).join("");
+
+      // Local Roster (interactive buttons for Setup select OR Planning Salvo select!)
+      const localIsIJN = localSide === "ijn";
+      DOM.localRoster.innerHTML = "";
+      state.fleets[localSide].forEach((s) => {
+        const hp = getShipHP(s);
+        const isSel = (state.phase === "setup" && setupSelectedShipId === s.id && !(isMP() && readyState[localSide])) ||
+                      (state.phase === "planning" && planningSalvoShipId === s.id && !localOrdersLocked);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const cls = ["ship-badge"];
+        if (localIsIJN) cls.push("ijn-badge");
+        if (isSel) cls.push("selected");
+        if (s.sunk) cls.push("sunk");
+        else if (s.revealed) cls.push("revealed");
+        btn.className = cls.join(" ");
+        btn.disabled = s.sunk || localOrdersLocked || state.phase === "resolving" || state.phase === "gameover" || (isMP() && state.phase === "setup" && readyState[localSide]);
+        btn.title = `${s.name} (${s.hull}) — ${hp}/${s.size} HP`;
+        const pips = Array.from({ length: s.size }, (_, i) =>
+          `<span class="pip ${i >= hp ? "lost" : ""}"></span>`
+        ).join("");
+        const tag = s.sunk ? "SUNK" : (s.revealed ? "SPOTTED" : s.hull);
+        btn.innerHTML = `
+          <div class="ship-badge-top">
+            <span class="ship-short">${s.short}</span>
+            <span class="ship-hp">${hp}/${s.size}</span>
+          </div>
+          <div class="ship-pips">${pips}</div>
+          <div class="ship-tag">${tag}</div>
+        `;
+        btn.addEventListener("click", () => {
+          if (state.phase === "setup") {
+            setupSelectedShipId = s.id;
+            setupPreview = null;
+            AUDIO.click();
+            renderAll();
+          } else if (state.phase === "planning") {
+            toggleSalvoShip(s.id);
+          }
+        });
+        DOM.localRoster.appendChild(btn);
+      });
+    }
+
+    function renderShips() {
+      const renderLayer = (faction, container) => {
+        container.innerHTML = "";
+        const fleet = state.fleets[faction];
+        const isEnemy = faction === enemySide;
+        for (const s of fleet) {
+          if (isEnemy && !s.revealed && !s.sunk && state.phase !== "gameover") continue;
+
+          const wrap = document.createElement("div");
+          wrap.className = "ship-sprite";
+          wrap.dataset.shipId = s.id;
+          if (s.sunk) wrap.classList.add("sunk-ship");
+          if (s.revealed && !s.sunk) wrap.classList.add("revealed-ship");
+          if (!isEnemy && (
+            (state.phase === "setup" && setupSelectedShipId === s.id && !(isMP() && readyState[localSide])) ||
+            (state.phase === "planning" && planningSalvoShipId === s.id && !localOrdersLocked)
+          )) {
+            wrap.classList.add("selected-ship");
+          }
+
+          const cellPct = 10;
+          if (s.dir === "h") {
+            wrap.style.left = `${s.c * cellPct}%`;
+            wrap.style.top = `${s.r * cellPct}%`;
+            wrap.style.width = `${s.size * cellPct}%`;
+            wrap.style.height = `${cellPct}%`;
+          } else {
+            wrap.style.left = `${s.c * cellPct}%`;
+            wrap.style.top = `${s.r * cellPct}%`;
+            wrap.style.width = `${cellPct}%`;
+            wrap.style.height = `${s.size * cellPct}%`;
+          }
+
+          const inner = document.createElement("div");
+          inner.className = "ship-sprite-inner";
+          if (s.dir === "h") {
+            inner.style.width = "100%";
+            inner.style.height = "100%";
+          } else {
+            inner.style.width = `${s.size * 100}%`;
+            inner.style.height = `${100 / s.size}%`;
+            inner.style.left = "100%";
+            inner.style.top = "0%";
+            inner.style.transform = "rotate(90deg)";
+          }
+          inner.innerHTML = renderShipSVG(s);
+          const savedAngles = turretAngles[s.id];
+          if (savedAngles) {
+            inner.querySelectorAll(".turret").forEach((t) => {
+              const deg = savedAngles[t.dataset.turret];
+              if (typeof deg === "number") t.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+            });
+          }
+          wrap.appendChild(inner);
+          container.appendChild(wrap);
+        }
+      };
+
+      renderLayer(localSide, DOM.localShips);
+      renderLayer(enemySide, DOM.enemyShips);
+    }
+
+    function renderCells() {
+      const targetSet = new Set(selectedTargets.map((p) => cellKey(p.r, p.c)));
+
+      // Enemy cells (targeted by localSide shots)
+      const enemyCells = DOM.enemyGrid.children;
+      for (let i = 0; i < enemyCells.length; i++) {
+        const el = enemyCells[i];
+        const r = +el.dataset.r, c = +el.dataset.c;
+        const k = cellKey(r, c);
+        const shot = state.shots[localSide][k];
+        el.className = "cell" + ((r + c) % 2 === 1 ? " alt" : "");
+        if (shot === "hit") el.classList.add("shot-hit");
+        else if (shot === "miss") el.classList.add("shot-miss");
+        if (lastImpacts[localSide].has(k)) el.classList.add("last-impact");
+        if (targetSet.has(k)) {
+          el.classList.add(planningSalvoShipId ? "targeted-salvo" : "targeted");
+        }
+        el.disabled = state.phase !== "planning" || localOrdersLocked || Boolean(shot);
+      }
+
+      // Local cells (hit by enemySide shots) + Setup placement preview
+      const previewSet = new Set();
+      if (state.phase === "setup" && setupPreview && setupSelectedShipId && !(isMP() && readyState[localSide])) {
+        const ship = state.fleets[localSide].find((s) => s.id === setupSelectedShipId);
+        if (ship) {
+          for (let i = 0; i < ship.size; i++) {
+            const rr = setupPreview.r + (ship.dir === "v" ? i : 0);
+            const cc = setupPreview.c + (ship.dir === "h" ? i : 0);
+            if (rr >= 0 && rr < GRID_SIZE && cc >= 0 && cc < GRID_SIZE) {
+              previewSet.add(cellKey(rr, cc));
+            }
+          }
+        }
+      }
+
+      const localCells = DOM.localGrid.children;
+      for (let i = 0; i < localCells.length; i++) {
+        const el = localCells[i];
+        const r = +el.dataset.r, c = +el.dataset.c;
+        const k = cellKey(r, c);
+        const shot = state.shots[enemySide][k];
+        el.className = "cell" + ((r + c) % 2 === 1 ? " alt" : "");
+        if (shot === "hit") el.classList.add("shot-hit");
+        else if (shot === "miss") el.classList.add("shot-miss");
+        if (lastImpacts[enemySide].has(k)) el.classList.add("last-impact");
+        if (previewSet.has(k)) {
+          el.classList.add(setupPreview.valid ? "setup-valid" : "setup-invalid");
+        }
+        el.disabled = state.phase === "resolving" || state.phase === "gameover" || localOrdersLocked;
+      }
+    }
+
+    function renderMarkers() {
+      // Enemy markers (shots fired by localSide + active target reticles)
+      const enemyMarks = DOM.enemyMarkers.children;
+      for (let i = 0; i < enemyMarks.length; i++) {
+        const el = enemyMarks[i];
+        const r = +el.dataset.r, c = +el.dataset.c;
+        const k = cellKey(r, c);
+        const shot = state.shots[localSide][k];
+        const tIdx = selectedTargets.findIndex((p) => p.r === r && p.c === c);
+
+        if (shot === "hit") {
+          el.innerHTML = `<div class="mark-hit"><div class="mark-hit-core"></div></div>`;
+        } else if (shot === "miss") {
+          el.innerHTML = `<div class="mark-miss"></div>`;
+        } else if (tIdx >= 0) {
+          el.innerHTML = `
+            <div class="mark-target">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+              ${planningSalvoShipId ? `<span class="mark-target-num">${tIdx + 1}</span>` : ""}
+            </div>`;
+        } else {
+          el.innerHTML = "";
+        }
+      }
+
+      // Local markers (incoming shots fired by enemySide)
+      const localMarks = DOM.localMarkers.children;
+      for (let i = 0; i < localMarks.length; i++) {
+        const el = localMarks[i];
+        const r = +el.dataset.r, c = +el.dataset.c;
+        const k = cellKey(r, c);
+        const shot = state.shots[enemySide][k];
+        if (shot === "hit") {
+          el.innerHTML = `<div class="mark-hit"><div class="mark-hit-core"></div></div>`;
+        } else if (shot === "miss") {
+          el.innerHTML = `<div class="mark-miss"></div>`;
+        } else {
+          el.innerHTML = "";
+        }
+      }
+    }
+
+    function renderDock() {
+      DOM.dockButtons.innerHTML = "";
+      DOM.dockButtons.className = "dock-buttons";
+      DOM.dockMode.className = "dock-mode";
+      DOM.dockDetail.className = "dock-detail";
+
+      if (state.phase === "setup") {
+        if (isMP()) {
+          const isReady = readyState[localSide];
+          DOM.dockMode.textContent = isReady ? `${sideLabel(localSide)} Fleet Ready` : "Fleet Deployment";
+          DOM.dockDetail.textContent = `USN: ${readyState.usn ? "Ready" : "Placing"} · IJN: ${readyState.ijn ? "Ready" : "Placing"}`;
+          if (isReady) DOM.dockDetail.classList.add("warn");
+
+          if (!isReady) {
+            DOM.dockButtons.append(
+              mkBtn("Randomize", "btn btn-ghost-sm", randomizeLocalFleet),
+              mkBtn("Rotate", "btn btn-ghost-sm", rotateSelectedShip)
+            );
+          }
+          const btnReady = mkBtn(isReady ? "Cancel Ready" : "FLEET READY", isReady ? "btn btn-ghost-sm" : "btn btn-primary", beginBattleOrToggleReady);
+          btnReady.disabled = !peerConnected;
+          DOM.dockButtons.append(btnReady);
+          return;
+        }
+
+        const sel = state.fleets[localSide].find((s) => s.id === setupSelectedShipId);
+        DOM.dockMode.textContent = sel ? `${sel.name} (${sel.size} slots)` : "Fleet Deployment";
+        DOM.dockDetail.textContent = sel
+          ? `Facing ${sel.dir === "h" ? "East-West" : "North-South"} · Bow at ${coordLabel(sel.r, sel.c)}`
+          : "Tap any ship to reposition";
+
+        DOM.dockButtons.append(
+          mkBtn("Randomize", "btn btn-ghost-sm", randomizeLocalFleet),
+          mkBtn("Rotate", "btn btn-ghost-sm", rotateSelectedShip),
+          mkBtn("Begin Battle", "btn btn-primary", beginBattleOrToggleReady)
+        );
+        return;
+      }
+
+      if (state.phase === "planning") {
+        DOM.dockButtons.classList.add("portrait-center-lock");
+
+        if (localOrdersLocked) {
+          DOM.dockMode.textContent = "Orders Locked";
+          DOM.dockMode.classList.add("salvo");
+          DOM.dockDetail.textContent = "Waiting for Opponent…";
+          const b = mkBtn("Locked", "btn btn-primary dock-slot-center", () => {});
+          b.disabled = true;
+          DOM.dockButtons.append(b);
+          return;
+        }
+
+        const req = getRequiredShotCount();
+        const count = selectedTargets.length;
+        const ready = count === req && req > 0;
+
+        if (planningSalvoShipId) {
+          const s = state.fleets[localSide].find((x) => x.id === planningSalvoShipId);
+          DOM.dockMode.textContent = `Salvo · ${s.short}`;
+          DOM.dockMode.classList.add("salvo");
+          DOM.dockDetail.textContent = `Selected: ${count}/${req} shots · Reveals ship`;
+          DOM.dockDetail.classList.add("warn");
+          DOM.dockButtons.append(mkBtn("Normal", "btn btn-ghost-sm dock-slot-left", switchToNormalFire));
+        } else {
+          DOM.dockMode.textContent = "Normal Fire";
+          DOM.dockDetail.textContent = `Selected: ${count}/${req} shot`;
+        }
+
+        const btnLock = mkBtn("LOCK IN ORDERS", "btn btn-primary dock-slot-center", lockInOrders);
+        btnLock.disabled = !ready || (isMP() && !peerConnected);
+        DOM.dockButtons.append(btnLock);
+
+        if (count > 0) {
+          DOM.dockButtons.append(mkBtn("Reset", "btn btn-ghost-sm dock-slot-right", resetTargets));
+        }
+        return;
+      }
+
+      if (state.phase === "resolving") {
+        DOM.dockButtons.classList.add("portrait-center-lock");
+        DOM.dockMode.textContent = "Shells in the Air";
+        DOM.dockDetail.textContent = "Resolving simultaneous orders…";
+        const b = mkBtn("Firing…", "btn btn-primary dock-slot-center", () => {});
+        b.disabled = true;
+        DOM.dockButtons.append(b);
+        return;
+      }
+
+      const endLbl = state.winner === localSide ? `${sideLabel(localSide)} Victory` : (state.winner === "draw" ? "Mutual Annihilation" : `${sideLabel(enemySide)} Victory`);
+      DOM.dockMode.textContent = endLbl;
+      DOM.dockDetail.textContent = `Concluded in ${state.turn} turns`;
+      DOM.dockButtons.append(mkBtn(isMP() ? "Rematch" : "Play Again", "btn btn-primary", handlePlayAgainOrRematch));
+    }
+
+    function mkBtn(label, className, handler) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = className;
+      b.textContent = label;
+      b.addEventListener("click", handler);
+      return b;
+    }
+
+    function renderLog() {
+      DOM.logCount.textContent = `${state.log.filter((l) => l.tag.startsWith("T")).length} turns`;
+      const html = state.log.length === 0
+        ? `<div class="log-entry"><span class="log-turn">CIC</span><span>Surface search active across Leyte Gulf. Place ships to start.</span></div>`
+        : state.log.map((entry) => {
+            const cls = entry.tone === "sink" ? "log-sink" : (entry.tone === "hit" ? "log-hit" : "");
+            return `<div class="log-entry"><span class="log-turn">${entry.tag}</span><span class="${cls}">${entry.text}</span></div>`;
+          }).join("");
+      DOM.logList.innerHTML = html;
+      if (DOM.logModalList) DOM.logModalList.innerHTML = html;
+    }
+
+    function updateRematchStatusUI() {
+      if (!isMP()) {
+        DOM.rematchStatus.hidden = true;
+        DOM.btnPlayAgain.textContent = "Play Again";
+        DOM.btnPlayAgain.disabled = false;
+        return;
+      }
+      DOM.btnPlayAgain.textContent = rematchState[localSide] ? "Waiting…" : "Rematch";
+      DOM.btnPlayAgain.disabled = rematchState[localSide] || !peerConnected;
+      DOM.rematchStatus.hidden = false;
+      if (!peerConnected) {
+        DOM.rematchStatus.textContent = "Opponent disconnected — return to lobby to start a new room.";
+        DOM.rematchStatus.className = "net-status error";
+      } else {
+        DOM.rematchStatus.textContent = `Rematch · USN: ${rematchState.usn ? "Ready" : "Waiting"} · IJN: ${rematchState.ijn ? "Ready" : "Waiting"}`;
+        DOM.rematchStatus.className = rematchState.usn && rematchState.ijn ? "net-status ready" : "net-status";
+      }
+    }
+
+    function showEndModal(winner) {
+      DOM.endTitle.className = "modal-title";
+      if (winner === localSide) {
+        DOM.endKicker.textContent = "Battle of Leyte Gulf · Task Force Victorious";
+        DOM.endTitle.textContent = `${sideLabel(localSide)} Victory!`;
+        DOM.endTitle.classList.add("victory");
+        DOM.endSummary.textContent = `All five ${sideLabel(enemySide)} warships have been sent to the bottom of Leyte Gulf.`;
+        AUDIO.victoryChord();
+      } else if (winner === "draw") {
+        DOM.endKicker.textContent = "Battle of Leyte Gulf · Simultaneous Sinking";
+        DOM.endTitle.textContent = "Mutual Annihilation — Draw!";
+        DOM.endTitle.classList.add("draw");
+        DOM.endSummary.textContent = "Both fleets' final salvos crossed in midair and sank each other's last surviving warship.";
+        AUDIO.sinkHorn();
+      } else {
+        DOM.endKicker.textContent = "Battle of Leyte Gulf · Task Force Lost";
+        DOM.endTitle.textContent = "Defeat — Fleet Sunk";
+        DOM.endTitle.classList.add("defeat");
+        DOM.endSummary.textContent = `The ${sideLabel(enemySide)} Fleet broke through the strait and sank your task force.`;
+        AUDIO.sinkHorn();
+      }
+
+      const myShots = localSide === "usn" ? state.stats.usnShots : state.stats.ijnShots;
+      const myHits = localSide === "usn" ? state.stats.usnHits : state.stats.ijnHits;
+      const acc = myShots > 0 ? Math.round((myHits / myShots) * 100) : 0;
+      const enemySunk = state.fleets[enemySide].filter((s) => s.sunk).length;
+
+      DOM.statTurns.textContent = String(state.turn);
+      DOM.statAcc.textContent = `${acc}%`;
+      DOM.statAccLbl.textContent = `${sideLabel(localSide)} Hit Rate`;
+      DOM.statSunk.textContent = `${enemySunk}/5`;
+      DOM.statSunkLbl.textContent = `${sideLabel(enemySide)} Sunk`;
+      updateRematchStatusUI();
+      DOM.endModal.hidden = false;
+    }
+
+    function handlePlayAgainOrRematch() {
+      if (!isMP()) {
+        initMatchState(false);
+        AUDIO.click();
+        return;
+      }
+      if (!peerConnected) {
+        openLobbyModal();
+        return;
+      }
+      rematchState[localSide] = true;
+      AUDIO.sonarPing(960);
+      sendNet({ type: "REMATCH_READY", side: localSide, ready: true });
+      updateRematchStatusUI();
+      if (rematchState.usn && rematchState.ijn) {
+        DOM.endModal.hidden = true;
+        initMatchState(true);
+      }
+    }
+
+    function restartOrLobby() {
+      if (isMP() && peerConnected && state.phase === "gameover") {
+        handlePlayAgainOrRematch();
+        return;
+      }
+      openLobbyModal();
+    }
+
+    /* ── Zero-Scroll Dynamic Square Grid Fitter (Portrait & Landscape) ── */
+    function fitGridsToViewport() {
+      const wraps = document.querySelectorAll(".grid-wrap-fit");
+      for (const wrap of wraps) {
+        const shell = wrap.querySelector(".grid-shell");
+        if (!shell) continue;
+        const w = wrap.clientWidth;
+        const h = wrap.clientHeight;
+        if (w <= 0 || h <= 0) continue;
+        // .grid-shell adds 16px row-label column and 14px col-label row
+        const maxStage = Math.floor(Math.min(w - 16, h - 14));
+        const stagePx = Math.max(120, maxStage);
+        shell.style.width = `${stagePx + 16}px`;
+      }
+    }
+
+    let fitRaf = 0;
+    function scheduleFitGrids() {
+      if (fitRaf) cancelAnimationFrame(fitRaf);
+      fitRaf = requestAnimationFrame(() => {
+        fitRaf = 0;
+        fitGridsToViewport();
+      });
+    }
+
+    /* ── Fullscreen API Toggle ── */
+    function getFullscreenEl() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function syncFullscreenUI() {
+      const active = Boolean(getFullscreenEl());
+      if (DOM.fsIconEnter) DOM.fsIconEnter.style.display = active ? "none" : "block";
+      if (DOM.fsIconExit) DOM.fsIconExit.style.display = active ? "block" : "none";
+      if (DOM.fsLabel) DOM.fsLabel.textContent = active ? "Exit Full" : "Fullscreen";
+      if (DOM.btnFullscreen) {
+        DOM.btnFullscreen.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+        DOM.btnFullscreen.title = active ? "Exit Fullscreen" : "Fullscreen";
+      }
+      scheduleFitGrids();
+      setTimeout(scheduleFitGrids, 180);
+    }
+
+    function toggleFullscreen() {
+      const el = document.documentElement;
+      if (!getFullscreenEl()) {
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!req) {
+          showToast("Fullscreen unavailable on this browser", 1600);
+          return;
+        }
+        try {
+          const p = req.call(el);
+          if (p && typeof p.catch === "function") {
+            p.catch(() => showToast("Fullscreen blocked by browser", 1600));
+          }
+        } catch (err) {
+          showToast("Fullscreen unavailable", 1600);
+        }
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) {
+          try {
+            const p = exit.call(document);
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          } catch (err) {}
+        }
+      }
+    }
+
+    /* ── Wire Lobby & Global Controls ── */
+    document.getElementById("btnModeSolo").addEventListener("click", () => {
+      teardownPeer();
+      gameMode = "solo";
+      setPerspective("usn");
+      setLobbyHostState(false);
+      DOM.lobbyModal.hidden = true;
+      AUDIO.sonarPing(960);
+      initMatchState(false);
+      scheduleFitGrids();
+    });
+
+    document.getElementById("btnModeHost").addEventListener("click", () => {
+      AUDIO.click();
+      startHostLobby();
+    });
+
+    document.getElementById("btnHostBack").addEventListener("click", () => {
+      teardownPeer();
+      AUDIO.click();
+      setLobbyHostState(false);
+    });
+
+    document.getElementById("btnCopyCode").addEventListener("click", () => {
+      if (!peerRoomCode) return;
+      const full = `LEYTE-${peerRoomCode}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(full).then(() => showToast(`Copied ${full}`, 1000)).catch(() => showToast(full, 1000));
+      } else {
+        showToast(full, 1100);
+      }
+    });
+
+    DOM.btnJoinConnect.addEventListener("click", () => {
+      AUDIO.click();
+      connectToHost();
+    });
+
+    DOM.joinCodeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connectToHost();
+    });
+
+    if (DOM.btnFullscreen) {
+      DOM.btnFullscreen.addEventListener("click", () => {
+        AUDIO.click();
+        toggleFullscreen();
+      });
+    }
+    document.addEventListener("fullscreenchange", syncFullscreenUI);
+    document.addEventListener("webkitfullscreenchange", syncFullscreenUI);
+
+    const btnLogToggle = document.getElementById("btnLogToggle");
+    function setLogOpen(open) {
+      DOM.logModal.hidden = !open;
+      btnLogToggle.setAttribute("aria-expanded", String(open));
+    }
+    btnLogToggle.addEventListener("click", () => {
+      AUDIO.click();
+      setLogOpen(DOM.logModal.hidden);
+    });
+    document.getElementById("btnCloseLog").addEventListener("click", () => {
+      AUDIO.click();
+      setLogOpen(false);
+    });
+    DOM.logModal.addEventListener("click", (e) => {
+      if (e.target === DOM.logModal) setLogOpen(false);
+    });
+
+    document.getElementById("btnSound").addEventListener("click", () => {
+      const on = AUDIO.toggle();
+      DOM.soundLabel.textContent = on ? "Audio On" : "Muted";
+      DOM.soundWave.style.opacity = on ? "1" : "0.18";
+      if (on) AUDIO.click();
+    });
+
+    document.getElementById("btnRules").addEventListener("click", () => {
+      AUDIO.click();
+      DOM.rulesModal.hidden = false;
+    });
+    document.getElementById("btnCloseRules").addEventListener("click", () => {
+      AUDIO.click();
+      DOM.rulesModal.hidden = true;
+    });
+    DOM.rulesModal.addEventListener("click", (e) => {
+      if (e.target === DOM.rulesModal) DOM.rulesModal.hidden = true;
+    });
+
+    document.getElementById("btnRestartTop").addEventListener("click", restartOrLobby);
+    DOM.btnPlayAgain.addEventListener("click", handlePlayAgainOrRematch);
+    DOM.btnBackToLobby.addEventListener("click", openLobbyModal);
+
+    window.addEventListener("resize", scheduleFitGrids);
+    window.addEventListener("orientationchange", () => {
+      scheduleFitGrids();
+      setTimeout(scheduleFitGrids, 200);
+    });
+
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(scheduleFitGrids);
+      document.querySelectorAll(".grid-wrap-fit").forEach((el) => ro.observe(el));
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (!DOM.logModal.hidden) {
+          setLogOpen(false);
+        } else if (!DOM.rulesModal.hidden) {
+          DOM.rulesModal.hidden = true;
+        } else if (state.phase === "planning" && planningSalvoShipId && !localOrdersLocked) {
+          switchToNormalFire();
+        }
+      } else if ((e.key === "r" || e.key === "R") && state.phase === "setup" && DOM.lobbyModal.hidden) {
+        rotateSelectedShip();
+      } else if (e.key === "Enter" && DOM.lobbyModal.hidden && DOM.rulesModal.hidden && DOM.endModal.hidden && DOM.logModal.hidden) {
+        if (state.phase === "setup") beginBattleOrToggleReady();
+        else if (state.phase === "planning" && !localOrdersLocked && selectedTargets.length === getRequiredShotCount()) lockInOrders();
+      }
+    });
+
+    // Expose clean multiplayer integration hook on window for inspection/plug-in
+    window.FleetBattleEngine = {
+      getState: () => cloneState(state),
+      getPerspective: () => ({ mode: gameMode, localSide, enemySide }),
+      commitTurn,
+      validateAction,
+      computeIJNAction,
+      fitGridsToViewport,
+      toggleFullscreen
+    };
+
+    /* Boot — show Mode Selector modal on top of crisp live plotting board */
+    setPerspective("usn");
+    initGridDOM();
+    setLobbyHostState(false);
+    renderAll();
+    fitGridsToViewport();
+    setTimeout(scheduleFitGrids, 100);
+    DOM.lobbyModal.hidden = false;
+  })();
+  </script>
+</body>
+</html>
